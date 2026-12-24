@@ -44,6 +44,7 @@ class FakePicker implements MediaPicker {
 /// 20261224 - Pretends to export, and can wait, fail or be cancelled.
 class FakeExporter implements VideoExporter {
   final exported = <Edit>[];
+  final names = <String>[];
   Completer<void>? hold;
   Object? failure;
 
@@ -51,6 +52,7 @@ class FakeExporter implements VideoExporter {
   Future<String> export(
     Edit edit,
     VideoStyle style, {
+    required String name,
     required bool Function(double) onProgress,
     required void Function() onSaving,
   }) async {
@@ -60,6 +62,7 @@ class FakeExporter implements VideoExporter {
     onSaving();
     if (failure != null) throw failure!;
     exported.add(edit);
+    names.add(name);
     return 'x.mp4';
   }
 }

@@ -14,7 +14,7 @@ Then open http://localhost:7077 in Chrome, Edge or Brave.
 release. Raise the version in `pubspec.yaml` and `lib/config/version.dart`.
 
 - **Projects:** each tab holds its own clips, voiceover, script and skill. **Start all** edits the ready ones
-  in tab order; **Export all** saves the finished ones and skips any that need your check.
+  in tab order, four at a time (one with Ollama); **Export all** saves the finished ones and skips any that need your check.
 - **AIs:** Claude and Codex use their installed, signed-in command-line apps. Gemini needs an API key
   (type it in, or set `GEMINI_API_KEY`). Local uses Ollama with a model that can see images.
 - **Privacy:** videos stay in the browser. Still frames and the script go to the AI you choose; with

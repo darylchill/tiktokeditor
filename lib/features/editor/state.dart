@@ -18,7 +18,7 @@ class EditorState {
   /// What the queue is doing, or null when it is not running.
   final String? queue;
 
-  /// True once Stop is pressed, until the current project is finished.
+  /// True once Stop is pressed, until the work under way is finished.
   final bool stopping;
 
   /// True while any project is exporting. One at a time keeps the Mac usable.

@@ -3,10 +3,11 @@
 ## Unreleased
 
 - Project tabs: each has its own clips, voiceover, script, skill, edit and undo. The AI choice is shared
-- **Start all** edits every ready project, one at a time. A failed one does not stop the rest
+- **Start all** edits every ready project, four at a time (one with Ollama). A failed one does not stop the rest
 - **Export all** exports every finished edit, and skips any with a blocked claim or an outdated cut
 - The browser asks before a reload or closed page throws work away
 - When the AI finds no usable shots, the error now says why
+- A video with no brand or product in its title is saved under its project, such as `project-4.mp4`
 - The editing skills now live in the project, in `skills/`
 - Code reorganised by feature with Riverpod. Nothing changes on screen
 

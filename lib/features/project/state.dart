@@ -61,6 +61,17 @@ class ProjectState {
     return about.isEmpty ? 'Project $number' : 'Project $number: $about';
   }
 
+  /// 20261224 - The exported video's name, from the brand and product. The
+  /// server accepts only small letters, digits and dashes.
+  String get fileName {
+    final name = '${edit.title.brand} ${edit.title.product}'
+        .toLowerCase()
+        .replaceAll(RegExp(r'[^a-z0-9]+'), '-')
+        .replaceAll(RegExp(r'^-+|-+$'), '');
+    if (name.isEmpty) return 'project-$number';
+    return name.length > 60 ? name.substring(0, 60) : name;
+  }
+
   /// 20261224 - True when closing the project would lose something.
   bool get hasWork => edit.clips.isNotEmpty || script.trim() != '';
 

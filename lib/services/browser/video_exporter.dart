@@ -5,7 +5,6 @@ import 'package:web/web.dart' as web;
 
 import '../../config/video_styles.dart';
 import '../../features/project/models/edit.dart';
-import '../../features/project/models/title_text.dart';
 import '../video_exporter.dart';
 import 'api.dart';
 import 'media_js.dart';
@@ -19,6 +18,7 @@ class BrowserVideoExporter implements VideoExporter {
   Future<String> export(
     Edit edit,
     VideoStyle style, {
+    required String name,
     required bool Function(double) onProgress,
     required void Function() onSaving,
   }) async {
@@ -47,7 +47,6 @@ class BrowserVideoExporter implements VideoExporter {
     } catch (e) {
       throw jsMessage(e);
     }
-    final name = _fileName(edit.title);
     onSaving();
     try {
       return await uploadVideo(video, style.id, name);
@@ -67,15 +66,5 @@ class BrowserVideoExporter implements VideoExporter {
       ..download = name
       ..click();
     Timer(const Duration(minutes: 1), () => web.URL.revokeObjectURL(url));
-  }
-
-  /// 20261224 - A short name the server accepts, from the brand and product.
-  String _fileName(TitleText title) {
-    final name = '${title.brand} ${title.product}'
-        .toLowerCase()
-        .replaceAll(RegExp(r'[^a-z0-9]+'), '-')
-        .replaceAll(RegExp(r'^-+|-+$'), '');
-    if (name.isEmpty) return 'tiktok-edit';
-    return name.length > 60 ? name.substring(0, 60) : name;
   }
 }

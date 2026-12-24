@@ -107,14 +107,17 @@ class EditorNotifier extends Notifier<EditorState> {
             .addMedia(loaders, asVoice: asVoice),
       );
 
-  /// Runs Start on every project that is ready and has no edit yet.
+  /// Runs Start on every project that is ready and has no edit yet, several at
+  /// a time when the AI can take it.
   Future<void> editAll() => _run(
     'Editing',
     (p) => p.canEdit(ref.read(aiProvider)),
     (number) => ref.read(projectProvider(number).notifier).start(),
+    atOnce: ref.read(aiProvider).editsAtOnce,
   );
 
-  /// Exports every finished edit, holding back any with a blocked claim.
+  /// Exports every finished edit, one at a time, holding back any with a
+  /// blocked claim.
   Future<void> exportAll() =>
       _run('Exporting', (p) => p.canExport, (number) async {
         // Text typed a moment ago may not have been checked yet.
@@ -123,24 +126,33 @@ class EditorNotifier extends Notifier<EditorState> {
         if (!state.stopping && _project(number).canExport) await export(number);
       });
 
-  /// One project at a time, in tab order. Projects that become ready while it
-  /// runs join in, and one that fails does not stop the rest.
+  /// Starts projects in tab order, up to [atOnce] together. Each one that ends
+  /// lets the next in. Projects that become ready while it runs join in, and
+  /// one that fails does not stop the rest.
   Future<void> _run(
     String label,
     bool Function(ProjectState) wanted,
-    Future<void> Function(int) work,
-  ) async {
+    Future<void> Function(int) work, {
+    int atOnce = 1,
+  }) async {
     if (state.queue != null) return;
     state = state.copyWith(queue: () => label, stopping: false);
     final tried = <int>{};
+    final running = <Future<void>>{};
     try {
-      while (ref.mounted && !state.stopping) {
-        final next = state.projects
-            .where((p) => !tried.contains(p) && wanted(_project(p)))
-            .firstOrNull;
-        if (next == null) break;
-        tried.add(next);
-        await work(next);
+      while (true) {
+        while (ref.mounted && !state.stopping && running.length < atOnce) {
+          final next = state.projects
+              .where((p) => !tried.contains(p) && wanted(_project(p)))
+              .firstOrNull;
+          if (next == null) break;
+          tried.add(next);
+          late final Future<void> job;
+          job = work(next).whenComplete(() => running.remove(job));
+          running.add(job);
+        }
+        if (running.isEmpty) break;
+        await Future.any(running);
       }
     } finally {
       if (ref.mounted) {
@@ -149,7 +161,8 @@ class EditorNotifier extends Notifier<EditorState> {
     }
   }
 
-  /// Stops after the project being worked on. An export is cancelled.
+  /// Stops after the edits under way, and starts no more. An export is
+  /// cancelled.
   void stopQueue() {
     if (state.queue == null) return;
     state = state.copyWith(stopping: true);
@@ -178,6 +191,7 @@ class EditorNotifier extends Notifier<EditorState> {
           .export(
             before.edit,
             before.style,
+            name: before.fileName,
             onProgress: (value) {
               project.setBusy('Exporting ${(value * 100).round()}%');
               return !_cancelExport;

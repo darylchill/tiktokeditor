@@ -34,7 +34,10 @@ fitted in Dart -> timeline -> canvas preview -> Mediabunny MP4.
 - API keys live in memory only.
 - A line the AI returns more often than the script holds it is dropped, so no extra caption appears.
 - Each project tab is one `projectProvider(number)`. `editorProvider` keeps the open ones alive, tells the
-  player which to show, and runs the queue. The queue works on one project at a time, so AI limits and browser memory are not strained.
+  player which to show, and runs the queue.
+- Start all edits four projects at a time. The browser allows six connections to the server, and using all
+  of them holds up claim checks and saving. Ollama gets one, since it shares the Mac's memory and waiting
+  edits could pass the five-minute limit. Exports run one at a time to spare browser memory.
 - Editing and exporting are separate queues, because titles vary between runs and need reading first.
   Export all never exports a blocked claim; a single Export can, after a warning.
 - A release is a folder (compiled server, built web app, copy of the skills), not a hosted site: hosting

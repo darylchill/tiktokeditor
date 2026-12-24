@@ -30,6 +30,12 @@ class AiState {
     return null;
   }
 
+  /// 20261224 - How many edits this AI should work on together. The browser
+  /// allows six connections to the server, so four leaves room for checks and
+  /// saving. A local model shares this Mac's memory, and edits waiting behind
+  /// each other could pass the server's time limit, so it gets one.
+  int get editsAtOnce => optionId == 'ollama' ? 1 : 4;
+
   /// 20261224 - Copies the choice with some values replaced.
   AiState copyWith({
     List<AiOption>? options,

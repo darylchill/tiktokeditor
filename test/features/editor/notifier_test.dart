@@ -7,6 +7,7 @@ import 'package:tiktokeditor/features/ai/notifier.dart';
 import 'package:tiktokeditor/features/editor/notifier.dart';
 import 'package:tiktokeditor/features/editor/state.dart';
 import 'package:tiktokeditor/features/project/models/media_item.dart';
+import 'package:tiktokeditor/features/project/models/title_text.dart';
 import 'package:tiktokeditor/features/project/notifier.dart';
 import 'package:tiktokeditor/features/project/state.dart';
 import 'package:tiktokeditor/services/api.dart';
@@ -35,6 +36,7 @@ void main() {
     for (final e in exporter.exported) e.lines.single,
   ];
   Completer<void>? hold;
+  final holds = <String, Completer<void>>{};
 
   Future<dynamic> api(String path, [Object? body]) async {
     if (path == '/api/providers') {
@@ -42,6 +44,12 @@ void main() {
       return [
         {'id': 'claude', 'label': 'Claude', 'ready': true},
         {'id': 'codex', 'label': 'Codex', 'ready': true},
+        {
+          'id': 'ollama',
+          'label': 'Local',
+          'ready': true,
+          'models': ['m'],
+        },
       ];
     }
     if (path == '/api/check') {
@@ -52,7 +60,7 @@ void main() {
     }
     final script = '${(body as Map)['script']}';
     planned.add(script);
-    await hold?.future;
+    await (holds[script] ?? hold)?.future;
     if (script == 'fails') throw 'boom';
     return {
       'title': {'brand': script, 'product': '', 'ingredients': ''},
@@ -78,6 +86,7 @@ void main() {
   setUp(() async {
     planned = [];
     hold = null;
+    holds.clear();
     offline = null;
     player = FakePlayer();
     picker = FakePicker();
@@ -112,19 +121,17 @@ void main() {
     expect(shown().name, 'Project 2: two');
   });
 
-  test('the edit queue goes in order, one at a time, past a failure', () async {
-    await fill(tabs().current, 'one');
-    for (final script in ['fails', '', 'three']) {
-      w.add();
+  /// 20261224 - Fills one project per script, starting with the open one.
+  Future<void> fillAll(List<String> scripts) async {
+    for (final (i, script) in scripts.indexed) {
+      if (i > 0) w.add();
       if (script != '') await fill(tabs().current, script);
     }
-    hold = Completer();
-    final run = w.editAll();
-    await pumpEventQueue();
-    expect(planned, ['one']);
-    expect(status(1), ProjectStatus.working);
-    hold!.complete();
-    await run;
+  }
+
+  test('the edit queue goes in tab order, past a failure', () async {
+    await fillAll(['one', 'fails', '', 'three']);
+    await w.editAll();
     expect(planned, ['one', 'fails', 'three']);
     expect(tabs().queue, isNull);
     expect(tabs().projects.map(status), [
@@ -138,6 +145,36 @@ void main() {
     expect(planned, ['fails'], reason: 'finished edits are left alone');
   });
 
+  test('four edits run at once, and each that ends lets one in', () async {
+    final scripts = ['a', 'b', 'fails', 'd', 'e', 'f', 'g'];
+    for (final s in scripts) {
+      holds[s] = Completer();
+    }
+    await fillAll(scripts);
+    final run = w.editAll();
+    await pumpEventQueue();
+    expect(planned, ['a', 'b', 'fails', 'd']);
+    // The third ends first, and with an error.
+    holds['fails']!.complete();
+    await pumpEventQueue();
+    expect(planned, ['a', 'b', 'fails', 'd', 'e']);
+    holds['a']!.complete();
+    holds['e']!.complete();
+    await pumpEventQueue();
+    expect(planned, scripts);
+    expect(tabs().queue, 'Editing', reason: 'four are still working');
+    for (final s in ['b', 'd', 'f', 'g']) {
+      holds[s]!.complete();
+    }
+    await run;
+    expect(planned, scripts, reason: 'each is edited once');
+    expect(tabs().queue, isNull);
+    expect(tabs().projects.map(status), [
+      for (final s in scripts)
+        s == 'fails' ? ProjectStatus.failed : ProjectStatus.edited,
+    ]);
+  });
+
   test('a project made ready while the queue runs joins it', () async {
     await fill(tabs().current, 'one');
     hold = Completer();
@@ -149,18 +186,47 @@ void main() {
     expect(planned, ['one', 'two']);
   });
 
-  test('stopping finishes the current project only', () async {
-    await fill(tabs().current, 'one');
-    w.add();
-    await fill(tabs().current, 'two');
+  test('stopping finishes the edits under way and starts no more', () async {
+    await fillAll(['a', 'b', 'c', 'd', 'e']);
     hold = Completer();
+    holds['a'] = Completer();
     final run = w.editAll();
     await pumpEventQueue();
     w.stopQueue();
+    holds['a']!.complete();
+    await pumpEventQueue();
+    expect(tabs().stopping, isTrue, reason: 'three are still working');
     hold!.complete();
     await run;
+    expect(planned, ['a', 'b', 'c', 'd']);
+    expect(tabs().queue, isNull);
+    expect(status(4), ProjectStatus.edited);
+    expect(status(5), ProjectStatus.ready);
+  });
+
+  test('a local AI edits one project at a time', () async {
+    container.read(aiProvider.notifier).choose('ollama');
+    await fillAll(['one', 'two']);
+    hold = Completer();
+    final run = w.editAll();
+    await pumpEventQueue();
     expect(planned, ['one']);
-    expect(status(1), ProjectStatus.edited);
+    hold!.complete();
+    await run;
+    expect(planned, ['one', 'two']);
+  });
+
+  test('exports still run one at a time', () async {
+    await fillAll(['one', 'two']);
+    await w.editAll();
+    exporter.hold = Completer();
+    final run = w.exportAll();
+    await pumpEventQueue();
+    expect(status(1), ProjectStatus.working);
+    expect(status(2), ProjectStatus.edited);
+    exporter.hold!.complete();
+    await run;
+    expect(exported(), ['one', 'two']);
   });
 
   test('the export queue holds back blocked, unedited and saved', () async {
@@ -261,10 +327,21 @@ void main() {
     offline = 'not answering';
     await w.loadAis();
     expect(shown().error, 'not answering');
-    expect(container.read(aiProvider).options, hasLength(2));
+    expect(container.read(aiProvider).options, hasLength(3));
     offline = null;
     await w.loadAis();
     expect(shown().error, isNull);
+  });
+
+  test('a video is named after its product, or else its project', () async {
+    await fill(1, 'Gluta Fairy 6-in-1!');
+    await edit(1).start();
+    w.add();
+    await fill(2, 'no title');
+    await edit(2).start();
+    edit(2).setTitle(const TitleText(ingredients: 'Vitamin C'));
+    await w.exportAll();
+    expect(exporter.names, ['gluta-fairy-6-in-1', 'project-2']);
   });
 
   group('export', () {
