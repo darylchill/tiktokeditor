@@ -310,7 +310,7 @@ void main() {
   });
 
   test('chosen files go to the project on screen', () async {
-    w.pickMedia(asVoice: true);
+    w.pickVoice();
     picker.pick([
       () async => MediaItem(
         name: 'v.mp3',

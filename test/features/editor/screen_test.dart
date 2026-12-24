@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tiktokeditor/app.dart';
+import 'package:tiktokeditor/config/video_styles.dart';
 import 'package:tiktokeditor/features/editor/notifier.dart';
 import 'package:tiktokeditor/features/editor/widgets/timeline_blocks.dart';
 import 'package:tiktokeditor/features/project/models/media_item.dart';
@@ -136,6 +138,113 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Project 1'), findsNothing);
     expect(find.text('Project 2'), findsOneWidget);
+  });
+
+  group('several clips chosen together', () {
+    /// 20261224 - A file called [name] that can be made to [wait] or break.
+    MediaLoader clip(String name, {Future<void>? wait, bool broken = false}) =>
+        () async {
+          await wait;
+          if (broken) throw 'cannot read $name';
+          return MediaItem(
+            name: name,
+            duration: 10,
+            loudness: const [],
+            handle: Object(),
+            thumbs: [_pixel],
+          );
+        };
+
+    /// 20261224 - Chooses files in Add clips and waits for the question.
+    Future<void> choose(WidgetTester tester, List<MediaLoader> files) async {
+      await tester.tap(find.text('Add clips'));
+      picker.pick(files);
+      await tester.pumpAndSettle();
+    }
+
+    /// 20261224 - The clip names in each open project, in tab order.
+    List<List<String>> clips() => [
+      for (final p in container.read(editorProvider).projects)
+        [for (final c in container.read(projectProvider(p)).edit.clips) c.name],
+    ];
+
+    testWidgets('can all go in the open project', (tester) async {
+      await open(tester);
+      await choose(tester, [clip('a'), clip('b')]);
+      expect(clips(), [<String>[]]);
+      await tester.tap(find.text('One video from all'));
+      await tester.pumpAndSettle();
+      expect(clips(), [
+        ['a', 'b'],
+      ]);
+    });
+
+    testWidgets('can each get a project, with the same skill', (tester) async {
+      await open(tester);
+      container
+          .read(projectProvider(1).notifier)
+          .chooseStyle(styleById('product-video')!);
+      await choose(tester, [clip('a'), clip('b'), clip('c')]);
+      await tester.tap(find.text('A project for each'));
+      await tester.pumpAndSettle();
+      expect(clips(), [
+        ['a'],
+        ['b'],
+        ['c'],
+      ]);
+      expect(container.read(editorProvider).current, 1);
+      expect(container.read(projectProvider(3)).style.id, 'product-video');
+    });
+
+    testWidgets('leave a project that has clips alone', (tester) async {
+      await open(tester);
+      await choose(tester, [clip('old')]);
+      await choose(tester, [clip('a'), clip('b')]);
+      await tester.tap(find.text('A project for each'));
+      await tester.pumpAndSettle();
+      expect(clips(), [
+        ['old'],
+        ['a'],
+        ['b'],
+      ]);
+      expect(container.read(editorProvider).current, 2);
+    });
+
+    testWidgets('add nothing when the question is dismissed', (tester) async {
+      await open(tester);
+      await choose(tester, [clip('a'), clip('b')]);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(clips(), [<String>[]]);
+    });
+
+    testWidgets('are read one at a time, past one that fails', (tester) async {
+      await open(tester);
+      final first = Completer<void>();
+      var secondAsked = false;
+      await choose(tester, [
+        clip('a', wait: first.future),
+        () {
+          secondAsked = true;
+          return clip('b', broken: true)();
+        },
+        clip('c'),
+      ]);
+      await tester.tap(find.text('A project for each'));
+      // A busy project animates, so this would never settle.
+      await tester.pump(const Duration(seconds: 1));
+      expect(secondAsked, isFalse);
+      expect(container.read(projectProvider(3)).busy, isNotNull);
+      first.complete();
+      await tester.pumpAndSettle();
+      expect(clips(), [
+        ['a'],
+        <String>[],
+        ['c'],
+      ]);
+      expect(container.read(projectProvider(2)).error, 'cannot read b');
+      expect(container.read(projectProvider(3)).busy, isNull);
+    });
   });
 
   testWidgets('a shot can be chosen, trimmed, deleted and brought back', (

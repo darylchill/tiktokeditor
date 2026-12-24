@@ -13,6 +13,34 @@ class MediaPanel extends ConsumerWidget {
   const MediaPanel(this.project, {super.key});
   final ProjectState project;
 
+  /// 20261224 - Asks whether [count] clips are one video or one each.
+  Future<bool?> _askSplit(BuildContext context, int count) async {
+    if (!context.mounted) return null;
+    return showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('You chose $count clips'),
+        content: const Text(
+          'Are they all for one video, or is each one a different video?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          OutlinedButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('One video from all'),
+          ),
+          OutlinedButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('A project for each'),
+          ),
+        ],
+      ),
+    );
+  }
+
   /// 20261224 - Locks every change while the project is busy.
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -24,7 +52,9 @@ class MediaPanel extends ConsumerWidget {
       children: [
         const Heading('Clips'),
         OutlinedButton.icon(
-          onPressed: idle ? () => editor.pickMedia(asVoice: false) : null,
+          onPressed: idle
+              ? () => editor.pickClips((count) => _askSplit(context, count))
+              : null,
           icon: const Icon(Icons.add, size: 18),
           label: const Text('Add clips'),
         ),
@@ -106,7 +136,7 @@ class MediaPanel extends ConsumerWidget {
             ),
         ] else ...[
           OutlinedButton.icon(
-            onPressed: idle ? () => editor.pickMedia(asVoice: true) : null,
+            onPressed: idle ? () => editor.pickVoice() : null,
             icon: const Icon(Icons.mic_none, size: 18),
             label: const Text('Add voiceover'),
           ),

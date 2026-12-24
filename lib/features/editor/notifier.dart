@@ -4,6 +4,7 @@ import '../../services/media_picker.dart';
 import '../../services/player.dart';
 import '../../services/video_exporter.dart';
 import '../ai/notifier.dart';
+import '../project/models/media_item.dart';
 import '../project/notifier.dart';
 import '../project/state.dart';
 import 'state.dart';
@@ -97,15 +98,60 @@ class EditorNotifier extends Notifier<EditorState> {
     _held.remove(number)?.close();
   }
 
-  /// 20261224 - Lets the person add files to the project on screen.
-  void pickMedia({required bool asVoice}) => ref
+  /// 20261224 - Lets the person add clips. Several chosen together may be one
+  /// product or many, so [askSplit] gets their count and answers true for a
+  /// project each, false for all in the open one, or null to add nothing.
+  void pickClips(Future<bool?> Function(int count) askSplit) => ref
       .read(mediaPickerProvider)
       .open(
-        asVoice: asVoice,
+        asVoice: false,
+        onPicked: (loaders) async {
+          final number = state.current;
+          final split = loaders.length > 1
+              ? await askSplit(loaders.length)
+              : false;
+          if (split == null || !ref.mounted) return;
+          if (split) return _addSplit(loaders);
+          await ref
+              .read(projectProvider(number).notifier)
+              .addMedia(loaders, asVoice: false);
+        },
+      );
+
+  /// 20261224 - Lets the person add a voiceover to the project on screen.
+  void pickVoice() => ref
+      .read(mediaPickerProvider)
+      .open(
+        asVoice: true,
         onPicked: (loaders) => ref
             .read(projectProvider(state.current).notifier)
-            .addMedia(loaders, asVoice: asVoice),
+            .addMedia(loaders, asVoice: true),
       );
+
+  /// 20261224 - Gives each clip its own project and shows the first. The open
+  /// project takes one only if it has no clips yet.
+  Future<void> _addSplit(List<MediaLoader> loaders) async {
+    final open = _project(state.current);
+    final free = open.edit.clips.isEmpty && open.busy == null;
+    final numbers = <int>[];
+    for (var i = 0; i < loaders.length; i++) {
+      if (i > 0 || !free) add();
+      numbers.add(state.current);
+    }
+    show(numbers.first);
+    final projects = [
+      for (final n in numbers) ref.read(projectProvider(n).notifier),
+    ];
+    // 20261224 - Large files are read one at a time to spare memory. Waiting
+    // projects are busy, so they can't be closed or given other clips.
+    for (final p in projects) {
+      p.setBusy('Waiting to read its clip');
+    }
+    for (final (i, p) in projects.indexed) {
+      p.setBusy(null);
+      await p.addMedia([loaders[i]], asVoice: false);
+    }
+  }
 
   /// Runs Start on every project that is ready and has no edit yet, several at
   /// a time when the AI can take it.
