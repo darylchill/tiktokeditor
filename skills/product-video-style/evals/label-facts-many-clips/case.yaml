@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: label-facts-many-clips
+expected_outcome: |
+  Cuts for each label fact using the different clips, with the reason for that pacing stated; the cold and flu prevention claim removed and explained; the not-a-medicine reminder included; an ending that works outside TikTok or separate endings; disclosure given per platform with Meta marked as needing a check.
