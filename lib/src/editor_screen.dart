@@ -5,6 +5,7 @@ import 'controller.dart';
 import 'plan.dart';
 import 'styles.dart';
 import 'timeline.dart';
+import 'version.dart';
 
 const accent = Color(0xFF21D4C8);
 const panelColor = Color(0xFF1B1B1F);
@@ -164,7 +165,12 @@ class _TopBar extends StatelessWidget {
               'tiktokeditor',
               style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
             ),
-            const SizedBox(width: 24),
+            const SizedBox(width: 6),
+            const Text(
+              'v$appVersion',
+              style: TextStyle(color: _faint, fontSize: 11),
+            ),
+            const SizedBox(width: 18),
             const Text('Edit with', style: TextStyle(color: _faint)),
             const SizedBox(width: 8),
           ],
@@ -271,7 +277,7 @@ class _Status extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = controller;
     final ready = c.saved != null
-        ? 'Saved to tiktokeditor/${c.saved}'
+        ? 'Saved to ${c.saved}'
         : c.providerId == 'ollama'
         ? 'Ready. Everything stays on this Mac.'
         : 'Ready. Start sends still frames and the script to '

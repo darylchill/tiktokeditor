@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tiktokeditor/src/ai.dart';
 import 'package:tiktokeditor/src/server.dart';
 import 'package:tiktokeditor/src/styles.dart';
+import 'package:tiktokeditor/src/version.dart';
 
 void main() {
   late EditorServer server;
@@ -107,7 +108,8 @@ void main() {
       return (response.statusCode, text);
     }
 
-    String saved(String path) => jsonEncode({'saved': 'exports/$path'});
+    String saved(String path) =>
+        jsonEncode({'saved': '${exports.absolute.path}/$path'});
     expect(await save('style=swelas&name=soap'), (
       200,
       saved('swelas/soap.mp4'),
@@ -197,6 +199,13 @@ void main() {
     expect((await check('lucky7bodega')).$2, contains('BLOCK'));
     expect((await check('product-video')).$2, contains('BLOCK'));
     expect((await check('../swelas77-video-style')).$1, 422);
+  });
+
+  test('the version on screen matches the project', () {
+    expect(
+      File('pubspec.yaml').readAsStringSync(),
+      contains('version: $appVersion+'),
+    );
   });
 
   test('reads fenced replies and rejects unusable ones', () {

@@ -16,6 +16,7 @@ void main() {
         'spoken_lines': ['Hello', '', 4],
       },
       [10, 5],
+      'Hello',
     );
     expect(plan.segments, hasLength(1));
     expect(plan.segments.single.start, 0);
@@ -23,6 +24,27 @@ void main() {
     expect(plan.title.brand, 'A');
     expect(plan.title.ingredients, '');
     expect(plan.captionLines, ['Hello']);
+  });
+
+  test('a line the AI repeats is kept once unless the script repeats it', () {
+    EditPlan read(String script) => EditPlan.fromJson(
+      {
+        'shots': [
+          for (var line = 1; line <= 4; line++)
+            {'clip': 1, 'line': line, 'start': line, 'end': line + 1},
+        ],
+        'spoken_lines': ['Eto oh.', '', 'I-check mo.', 'I-check mo.'],
+      },
+      [10],
+      script,
+    );
+    final once = read('Eto oh.\nI-check mo.');
+    expect(once.captionLines, ['Eto oh.', 'I-check mo.']);
+    // Shots still point at their own line after one is dropped.
+    expect(once.shotLines, [1, 0, 2, 2]);
+    final twice = read('Eto oh. I-check mo. I-check mo.');
+    expect(twice.captionLines, ['Eto oh.', 'I-check mo.', 'I-check mo.']);
+    expect(twice.shotLines, [1, 0, 2, 3]);
   });
 
   test('fit trims long edits and extends short ones inside the footage', () {

@@ -9,6 +9,10 @@ adjust, export.
 
 Then open http://localhost:7077 in Chrome, Edge or Brave.
 
+**Release:** `./release.sh` tests everything and builds `dist/tiktokeditor-v<version>`, which runs with its own
+`start.sh` and needs no Flutter. It carries a copy of the skills, so later skill changes need a new
+release. Raise the version in `pubspec.yaml` and `lib/src/version.dart`.
+
 - **AIs:** Claude and Codex use their installed, signed-in command-line apps. Gemini needs an API key
   (type it in, or set `GEMINI_API_KEY`). Local uses Ollama with a model that can see images.
 - **Privacy:** videos stay in the browser. Still frames and the script go to the AI you choose; with
@@ -17,7 +21,7 @@ Then open http://localhost:7077 in Chrome, Edge or Brave.
   script and clips, and keeps text clear of the buttons on every platform). It sets how the AI cuts, how the title and captions look
   and which claims are flagged. Style and rules come from the matching folder in `../.claude/skills`, so
   changing a skill changes the edit. `STYLE_SKILLS_DIR` points it elsewhere.
-- **Exports** are saved in one folder per skill: for example `exports/swelas`. A repeated
+- **Exports** are saved in one folder per skill, such as `~/Movies/tiktokeditor/swelas`. `EXPORTS_DIR` moves them. A repeated
   name gets a number, so nothing is replaced.
 - **Adding a style:** make its skill folder, then add one entry in `lib/src/styles.dart`.
 - **Packages:** `web` (Dart team) and Mediabunny (MPL-2.0, in `web/vendor`).

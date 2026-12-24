@@ -291,7 +291,11 @@ class EditorController extends ChangeNotifier {
         ],
       });
       final durations = [for (final c in clips) c.duration];
-      final plan = EditPlan.fromJson(reply as Map<String, dynamic>, durations);
+      final plan = EditPlan.fromJson(
+        reply as Map<String, dynamic>,
+        durations,
+        usedScript,
+      );
       if (plan.segments.isEmpty) {
         throw Exception('The AI did not choose any usable shots. Try again.');
       }

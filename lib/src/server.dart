@@ -144,8 +144,8 @@ class EditorServer {
     await request.response.close();
   }
 
-  /// Saves an exported video in its skill's folder and returns where, starting
-  /// from the exports folder. Never replaces an earlier video.
+  /// Saves an exported video in its skill's folder and returns where, with the
+  /// home folder as ~. Never replaces an earlier video.
   Future<String> _saveVideo(HttpRequest request) async {
     final query = request.uri.queryParameters;
     final style = styleById(query['style']);
@@ -178,7 +178,11 @@ class EditorServer {
         await out.close();
       }
       if (size == 0) throw AiException('The video was empty.');
-      return 'exports/${style.id}/${file.uri.pathSegments.last}';
+      final home = Platform.environment['HOME'];
+      final path = file.absolute.path;
+      return home != null && path.startsWith('$home/')
+          ? path.replaceFirst(home, '~')
+          : path;
     } catch (error) {
       // Leaves no half-written video behind.
       if (file != null && await file.exists()) await file.delete();

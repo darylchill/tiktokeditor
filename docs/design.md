@@ -21,7 +21,7 @@ fitted in Dart -> timeline -> canvas preview -> Mediabunny MP4.
 - Script wording is never changed silently: added or reworded caption words raise a warning.
 - The Skills menu picks one entry from a fixed list in `styles.dart`, never a path from the browser.
   Switching restyles text at once; shots change on the next Start.
-- Exports are saved by the local server in `exports/<skill>`, using the same fixed list. If saving fails,
+- Exports are saved by the local server in `~/Movies/tiktokeditor/<skill>`, using the same fixed list. If saving fails,
   the browser downloads the video instead.
 - Claim warnings come from the skill's own `check_claims.py`.
 - Videos stay in the browser. Still frames and the script go to the chosen AI.
@@ -31,5 +31,8 @@ fitted in Dart -> timeline -> canvas preview -> Mediabunny MP4.
   itself is untouched. Clips that keep their own sound are not trimmed.
 - With no voiceover and only room noise in the clips, captions are paced for reading.
 - API keys live in memory only.
+- A line the AI returns more often than the script holds it is dropped, so no extra caption appears.
+- A release is a folder (compiled server, built web app, copy of the skills), not a hosted site: hosting
+  would need accounts, AI keys and a way to pay for them.
 
 **Limits in v1.** Caption timing is estimated from voice loudness. No AI voice, music, effects, saved projects or TikTok posting.

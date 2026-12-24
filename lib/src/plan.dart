@@ -49,7 +49,11 @@ class EditPlan {
 
   /// Reads an AI reply. Anything out of range is clamped or dropped, because
   /// the reply is untrusted and must never point outside the loaded clips.
-  factory EditPlan.fromJson(Map<String, dynamic> json, List<double> durations) {
+  factory EditPlan.fromJson(
+    Map<String, dynamic> json,
+    List<double> durations,
+    String script,
+  ) {
     String text(Object? value) => value is String ? value.trim() : '';
     List<String> texts(Object? value) => value is List
         ? [
@@ -57,6 +61,30 @@ class EditPlan {
               if (text(v).isNotEmpty) text(v),
           ]
         : [];
+
+    // AIs sometimes return a line twice. Extra copies would caption words the
+    // voice never says, so only as many as the script holds are kept.
+    // Two spaces between words let back-to-back copies both be counted.
+    final said = ' ${_tokens(script).join('  ')} ';
+    final lines = <String>[];
+    final counts = <String, int>{};
+    final newNumbers = <int>[];
+    final spoken = json['spoken_lines'];
+    for (final value in spoken is List ? spoken : const []) {
+      final line = text(value), key = ' ${_tokens(line).join('  ')} ';
+      if (line.isEmpty) {
+        newNumbers.add(0);
+        continue;
+      }
+      final used = counts[key] ?? 0;
+      if (used == 0 || used < key.allMatches(said).length) {
+        lines.add(line);
+        counts[key] = used + 1;
+        newNumbers.add(lines.length);
+      } else {
+        newNumbers.add(lines.lastIndexOf(line) + 1);
+      }
+    }
 
     final segments = <Segment>[];
     final shotLines = <int>[];
@@ -74,7 +102,12 @@ class EditPlan {
         if (to - from < minSegmentSeconds) continue;
         segments.add(Segment(media: index, start: from, end: to));
         final line = shot['line'];
-        shotLines.add(line is num ? line.toInt() : 0);
+        final number = line is num ? line.toInt() : 0;
+        shotLines.add(
+          number > 0 && number <= newNumbers.length
+              ? newNumbers[number - 1]
+              : 0,
+        );
       }
     }
     final title = json['title'];
@@ -88,7 +121,7 @@ class EditPlan {
           : const TitleText(),
       segments: segments,
       shotLines: shotLines,
-      captionLines: texts(json['spoken_lines']),
+      captionLines: lines,
       warnings: texts(json['warnings']),
     );
   }
