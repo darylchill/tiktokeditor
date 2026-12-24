@@ -1,0 +1,142 @@
+import '../../config/video_styles.dart';
+import '../ai/state.dart';
+import 'models/edit.dart';
+import 'models/rule_hit.dart';
+import 'models/segment.dart';
+
+/// 20261224 - Where a project stands, as shown on its tab.
+enum ProjectStatus { empty, ready, working, failed, review, edited, saved }
+
+/// 20261224 - One project: its edit, script, skill, and what is happening to it.
+class ProjectState {
+  /// 20261224 - Creates a project; only its tab [number] is required.
+  ProjectState({
+    required this.number,
+    Edit? edit,
+    this.script = '',
+    VideoStyle? style,
+    this.cutStyle,
+    this.selected,
+    this.undoSteps = const [],
+    this.notes = const [],
+    this.ruleHits = const [],
+    this.checkError,
+    this.busy,
+    this.saved,
+    this.error,
+  }) : edit = edit ?? Edit(),
+       style = style ?? videoStyles.first;
+
+  final int number;
+  final Edit edit;
+  final String script;
+
+  /// The skill in use: how the AI edits, how text looks, which rules apply.
+  final VideoStyle style;
+
+  /// The skill the current shots were cut with, or null before any Start.
+  final VideoStyle? cutStyle;
+
+  /// The shot chosen on the timeline.
+  final int? selected;
+
+  /// Earlier shot lists, newest last.
+  final List<List<Segment>> undoSteps;
+
+  final List<String> notes;
+  final List<RuleHit> ruleHits;
+  final String? checkError;
+
+  /// What is happening now, or null when idle.
+  final String? busy;
+
+  /// Where the last export went, until something changes.
+  final String? saved;
+  final String? error;
+
+  /// 20261224 - The tab's name, with the brand or product once known.
+  String get name {
+    final title = edit.title;
+    final about = title.brand.isNotEmpty ? title.brand : title.product;
+    return about.isEmpty ? 'Project $number' : 'Project $number: $about';
+  }
+
+  /// 20261224 - True when closing the project would lose something.
+  bool get hasWork => edit.clips.isNotEmpty || script.trim() != '';
+
+  /// 20261224 - True when there is a shot change to take back.
+  bool get canUndo => undoSteps.isNotEmpty;
+
+  /// True when the shots still follow a skill that is no longer chosen.
+  bool get needsRecut =>
+      edit.segments.isNotEmpty && cutStyle != null && cutStyle != style;
+
+  /// 20261224 - True when the text breaks a rule or could not be checked.
+  bool get blocked => checkError != null || ruleHits.any((h) => h.blocked);
+
+  /// 20261224 - True when Export all may take it without anyone looking first.
+  bool get canExport =>
+      busy == null &&
+      edit.duration > 0 &&
+      saved == null &&
+      !needsRecut &&
+      !blocked;
+
+  /// Why Start is unavailable, or null when everything is ready.
+  String? missing(AiState ai) {
+    if (busy != null) return busy;
+    if (ai.missing case final reason?) return reason;
+    if (edit.clips.isEmpty) return 'Add your clips';
+    if (script.trim().isEmpty) return 'Add your script';
+    return null;
+  }
+
+  /// Finished edits are left alone, so the queue never undoes hand changes.
+  /// Choosing another skill afterwards asks for a new cut.
+  bool canEdit(AiState ai) =>
+      missing(ai) == null && (edit.segments.isEmpty || needsRecut);
+
+  /// 20261224 - Sums the project up in one [ProjectStatus], most urgent first.
+  ProjectStatus status(AiState ai) {
+    if (busy != null) return ProjectStatus.working;
+    if (error != null) return ProjectStatus.failed;
+    if (saved != null) return ProjectStatus.saved;
+    if (edit.segments.isNotEmpty) {
+      return blocked || needsRecut
+          ? ProjectStatus.review
+          : ProjectStatus.edited;
+    }
+    return missing(ai) == null ? ProjectStatus.ready : ProjectStatus.empty;
+  }
+
+  /// 20261224 - Copies the project. Nullable values take a function, so
+  /// `() => null` clears them and leaving them out keeps them.
+  ProjectState copyWith({
+    Edit? edit,
+    String? script,
+    VideoStyle? style,
+    VideoStyle? cutStyle,
+    int? Function()? selected,
+    List<List<Segment>>? undoSteps,
+    List<String>? notes,
+    List<RuleHit>? ruleHits,
+    String? Function()? checkError,
+    String? Function()? busy,
+    String? Function()? saved,
+    String? Function()? error,
+  }) => ProjectState(
+    number: number,
+    edit: edit ?? this.edit,
+    script: script ?? this.script,
+    style: style ?? this.style,
+    cutStyle: cutStyle ?? this.cutStyle,
+    selected: selected == null ? this.selected : selected(),
+    undoSteps: undoSteps ?? this.undoSteps,
+    notes: notes ?? this.notes,
+    ruleHits: ruleHits ?? this.ruleHits,
+    checkError: checkError == null ? this.checkError : checkError(),
+    busy: busy == null ? this.busy : busy(),
+    saved: saved == null ? this.saved : saved(),
+    error: error == null ? this.error : error(),
+  );
+}

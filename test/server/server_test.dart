@@ -2,10 +2,10 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tiktokeditor/src/ai.dart';
-import 'package:tiktokeditor/src/server.dart';
-import 'package:tiktokeditor/src/styles.dart';
-import 'package:tiktokeditor/src/version.dart';
+import 'package:tiktokeditor/server/ai.dart';
+import 'package:tiktokeditor/server/server.dart';
+import 'package:tiktokeditor/config/video_styles.dart';
+import 'package:tiktokeditor/config/version.dart';
 
 void main() {
   late EditorServer server;
@@ -22,7 +22,7 @@ void main() {
     server = EditorServer(
       exportsRoot: exports,
       webRoot: web,
-      skillsRoot: Directory('../.claude/skills'),
+      skillsRoot: Directory('skills'),
     );
     await server.start(0);
   });

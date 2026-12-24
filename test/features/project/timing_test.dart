@@ -1,5 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tiktokeditor/src/plan.dart';
+import 'package:tiktokeditor/features/project/models/edit_plan.dart';
+import 'package:tiktokeditor/features/project/models/segment.dart';
+import 'package:tiktokeditor/features/project/timing/captions.dart';
+import 'package:tiktokeditor/features/project/timing/shots.dart';
+import 'package:tiktokeditor/features/project/timing/sound.dart';
 
 void main() {
   test('plan drops shots outside the loaded clips and clamps the rest', () {

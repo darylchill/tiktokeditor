@@ -2,8 +2,8 @@
 # Tests and builds dist/tiktokeditor-v<version>: a web app that runs without Flutter or this project.
 set -e
 cd "$(dirname "$0")"
-version=$(sed -n "s/^const appVersion = '\(.*\)';/\1/p" lib/src/version.dart)
-[ -n "$version" ] || { echo "No version found in lib/src/version.dart"; exit 1; }
+version=$(sed -n "s/^const appVersion = '\(.*\)';/\1/p" lib/config/version.dart)
+[ -n "$version" ] || { echo "No version found in lib/config/version.dart"; exit 1; }
 out="dist/tiktokeditor-v$version"
 [ ! -e "$out" ] || { echo "$out already exists. Raise the version or move it away first."; exit 1; }
 
@@ -18,10 +18,10 @@ trap 'rm -rf "$work"' EXIT
 mkdir "$work/skills"
 dart compile exe bin/server.dart -o "$work/server"
 cp -R build/web "$work/web"
-for skill in $(sed -n "s/^ *skillFolder: '\(.*\)',/\1/p" lib/src/styles.dart); do
+for skill in $(sed -n "s/^ *skillFolder: '\(.*\)',/\1/p" lib/config/video_styles.dart); do
   mkdir "$work/skills/$skill"
-  cp -R "../.claude/skills/$skill/SKILL.md" "../.claude/skills/$skill/references" \
-    "../.claude/skills/$skill/scripts" "$work/skills/$skill/"
+  cp -R "skills/$skill/SKILL.md" "skills/$skill/references" \
+    "skills/$skill/scripts" "$work/skills/$skill/"
 done
 cp CHANGELOG.md "$work/"
 cat > "$work/start.sh" <<'START'

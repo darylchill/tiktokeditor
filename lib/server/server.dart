@@ -6,7 +6,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'ai.dart';
-import 'styles.dart';
+import '../config/video_styles.dart';
 
 const _maxBody = 40 * 1024 * 1024;
 const _maxVideo = 2 * 1024 * 1024 * 1024;

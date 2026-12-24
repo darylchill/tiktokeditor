@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- Project tabs: each has its own clips, voiceover, script, skill, edit and undo. The AI choice is shared
+- **Start all** edits every ready project, one at a time. A failed one does not stop the rest
+- **Export all** exports every finished edit, and skips any with a blocked claim or an outdated cut
+- The browser asks before a reload or closed page throws work away
+- When the AI finds no usable shots, the error now says why
+- The editing skills now live in the project, in `skills/`
+- Code reorganised by feature with Riverpod. Nothing changes on screen
+
+Known limit: projects are still not saved, so a reload you confirm loses them all.
+
 ## 0.1.0 (2026-12-24)
 
 First version. A web app that runs on your own Mac.

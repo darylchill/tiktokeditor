@@ -1,0 +1,196 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../services/media_picker.dart';
+import '../../services/player.dart';
+import '../../services/video_exporter.dart';
+import '../ai/notifier.dart';
+import '../project/notifier.dart';
+import '../project/state.dart';
+import 'state.dart';
+
+/// 20261224 - Provides the open projects and their queue.
+final editorProvider = NotifierProvider<EditorNotifier, EditorState>(
+  EditorNotifier.new,
+);
+
+/// 20261224 - Opens and closes projects, runs the queue and exports, and keeps
+/// the player on the project that is on screen.
+class EditorNotifier extends Notifier<EditorState> {
+  /// Holding these is what keeps each open project alive.
+  final _held = <int, ProviderSubscription<ProjectState>>{};
+  int _opened = 0;
+  bool _cancelExport = false;
+
+  /// 20261224 - Starts with one empty project.
+  @override
+  EditorState build() {
+    _held.clear();
+    final first = _open();
+    return EditorState(projects: [first], current: first);
+  }
+
+  /// 20261224 - Creates a project, keeps it alive and returns its number.
+  int _open() {
+    final number = ++_opened;
+    _held[number] = ref.listen(projectProvider(number), (_, _) {
+      if (number == state.current) _showCurrent();
+    });
+    return number;
+  }
+
+  /// 20261224 - Reads a project as it is right now.
+  ProjectState _project(int number) => ref.read(projectProvider(number));
+
+  /// 20261224 - Gives the player the latest version of the project on screen.
+  void _showCurrent() {
+    final project = _project(state.current);
+    ref.read(playerProvider).show(project.number, project.edit, project.style);
+  }
+
+  /// 20261224 - True when leaving the page would throw work away.
+  bool get hasWork => state.projects.any((p) => _project(p).hasWork);
+
+  /// 20261224 - Looks for AIs and shows a failure on the project on screen.
+  Future<void> loadAis() async {
+    final project = ref.read(projectProvider(state.current).notifier);
+    try {
+      await ref.read(aiProvider.notifier).load();
+      project.setError(null);
+    } catch (e) {
+      project.setError('$e');
+    }
+  }
+
+  /// 20261224 - Opens a new project with the same skill and shows it.
+  void add() {
+    final style = _project(state.current).style;
+    final number = _open();
+    ref.read(projectProvider(number).notifier).inheritStyle(style);
+    state = state.copyWith(
+      projects: [...state.projects, number],
+      current: number,
+    );
+    _showCurrent();
+  }
+
+  /// 20261224 - Brings another tab to the screen.
+  void show(int number) {
+    if (number == state.current) return;
+    state = state.copyWith(current: number);
+    _showCurrent();
+  }
+
+  /// Closes a project and forgets its work. There is always one left open.
+  void close(int number) {
+    final index = state.projects.indexOf(number);
+    if (index < 0 || _project(number).busy != null) return;
+    final left = [...state.projects]..removeAt(index);
+    var current = state.current;
+    if (left.isEmpty) {
+      left.add(current = _open());
+    } else if (number == current) {
+      current = left[index.clamp(0, left.length - 1)];
+    }
+    final moved = current != state.current;
+    state = state.copyWith(projects: left, current: current);
+    if (moved) _showCurrent();
+    _held.remove(number)?.close();
+  }
+
+  /// 20261224 - Lets the person add files to the project on screen.
+  void pickMedia({required bool asVoice}) => ref
+      .read(mediaPickerProvider)
+      .open(
+        asVoice: asVoice,
+        onPicked: (loaders) => ref
+            .read(projectProvider(state.current).notifier)
+            .addMedia(loaders, asVoice: asVoice),
+      );
+
+  /// Runs Start on every project that is ready and has no edit yet.
+  Future<void> editAll() => _run(
+    'Editing',
+    (p) => p.canEdit(ref.read(aiProvider)),
+    (number) => ref.read(projectProvider(number).notifier).start(),
+  );
+
+  /// Exports every finished edit, holding back any with a blocked claim.
+  Future<void> exportAll() =>
+      _run('Exporting', (p) => p.canExport, (number) async {
+        // Text typed a moment ago may not have been checked yet.
+        await ref.read(projectProvider(number).notifier).checkRules();
+        if (!ref.mounted) return;
+        if (!state.stopping && _project(number).canExport) await export(number);
+      });
+
+  /// One project at a time, in tab order. Projects that become ready while it
+  /// runs join in, and one that fails does not stop the rest.
+  Future<void> _run(
+    String label,
+    bool Function(ProjectState) wanted,
+    Future<void> Function(int) work,
+  ) async {
+    if (state.queue != null) return;
+    state = state.copyWith(queue: () => label, stopping: false);
+    final tried = <int>{};
+    try {
+      while (ref.mounted && !state.stopping) {
+        final next = state.projects
+            .where((p) => !tried.contains(p) && wanted(_project(p)))
+            .firstOrNull;
+        if (next == null) break;
+        tried.add(next);
+        await work(next);
+      }
+    } finally {
+      if (ref.mounted) {
+        state = state.copyWith(queue: () => null, stopping: false);
+      }
+    }
+  }
+
+  /// Stops after the project being worked on. An export is cancelled.
+  void stopQueue() {
+    if (state.queue == null) return;
+    state = state.copyWith(stopping: true);
+    if (state.exporting) cancelExport();
+  }
+
+  /// 20261224 - Asks the running export to give up at its next step.
+  void cancelExport() => _cancelExport = true;
+
+  /// Builds one project's MP4 and saves it in its skill's folder. The project
+  /// does not have to be the one on screen.
+  Future<void> export(int number) async {
+    final before = _project(number);
+    if (state.exporting || before.busy != null || before.edit.duration == 0) {
+      return;
+    }
+    ref.read(playerProvider).pause();
+    state = state.copyWith(exporting: true);
+    _cancelExport = false;
+    final project = ref.read(projectProvider(number).notifier)
+      ..setError(null)
+      ..setBusy('Exporting 0%');
+    try {
+      final saved = await ref
+          .read(videoExporterProvider)
+          .export(
+            before.edit,
+            before.style,
+            onProgress: (value) {
+              project.setBusy('Exporting ${(value * 100).round()}%');
+              return !_cancelExport;
+            },
+            onSaving: () => project.setBusy('Exporting: saving the file'),
+          );
+      project.setSaved(saved);
+    } on VideoSaveException catch (e) {
+      project.setError(e.message);
+    } catch (e) {
+      if (!_cancelExport) project.setError('Export failed: $e');
+    }
+    if (ref.mounted) state = state.copyWith(exporting: false);
+    project.setBusy(null);
+  }
+}
