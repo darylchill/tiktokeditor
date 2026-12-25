@@ -103,3 +103,7 @@ Start with [AGENTS.md](AGENTS.md), for people and AI agents. [docs/design.md](do
 this way.
 
 Built with Flutter, `flutter_riverpod`, `material_ui`, `web` and Mediabunny (MPL-2.0, in `web/vendor`).
+
+## License
+
+[MIT](LICENSE). Mediabunny, in `web/vendor`, keeps its own license (MPL-2.0).

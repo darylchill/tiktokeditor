@@ -27,7 +27,7 @@ done
 for style in skills/*/style.json; do
   [ ! -e "$style" ] || cp -R "$(dirname "$style")" "$work/skills/"
 done
-cp CHANGELOG.md "$work/"
+cp CHANGELOG.md LICENSE "$work/"
 cat > "$work/start.sh" <<'START'
 #!/bin/bash
 # Runs tiktokeditor. Open the address it prints; press Control-C to stop.
