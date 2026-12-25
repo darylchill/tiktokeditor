@@ -8,6 +8,10 @@ python3 -B -m unittest discover -s skills/publish-video/tests      # the posting
 
 The server tests need `python3`, because they run the real claim checker.
 
+GitHub runs both suites, the format check, `dart analyze` and the web build on every pull request and every push to
+`main` (`.github/workflows/checks.yml`). It does not do the browser check below. The workflow pins its Flutter version,
+so raise it there when `pubspec.yaml` needs a newer one.
+
 ## What is covered
 
 | Tests | Cover |
