@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../config/theme.dart';
 import '../../../services/player.dart';
 import '../../project/state.dart';
+import 'guide.dart';
 
 /// 20261224 - Minutes, seconds and tenths, such as 0:07.4.
 String _clock(double seconds) {
@@ -12,7 +13,8 @@ String _clock(double seconds) {
       '.${((seconds - s) * 10).floor()}';
 }
 
-/// 20261224 - The picture, with play and the time under it.
+/// 20261224 - The picture, with play and the time under it. Until there is a
+/// cut, the guide takes its place.
 class Preview extends ConsumerWidget {
   /// 20261224 - Previews the [project] on screen.
   const Preview(this.project, {super.key});
@@ -26,33 +28,17 @@ class Preview extends ConsumerWidget {
     return Column(
       children: [
         Expanded(
-          child: Padding(
-            padding: const EdgeInsets.all(8),
-            child: Center(
-              child: AspectRatio(
-                aspectRatio: 9 / 16,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    player.view,
-                    if (edit.segments.isEmpty)
-                      const ColoredBox(
-                        color: Colors.black,
-                        child: Center(
-                          child: Padding(
-                            padding: EdgeInsets.all(16),
-                            child: Text(
-                              'Add clips and a script, then press Start',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(color: faint),
-                            ),
-                          ),
-                        ),
-                      ),
-                  ],
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              Padding(
+                padding: const EdgeInsets.all(8),
+                child: Center(
+                  child: AspectRatio(aspectRatio: 9 / 16, child: player.view),
                 ),
               ),
-            ),
+              if (edit.segments.isEmpty) Guide(project),
+            ],
           ),
         ),
         SizedBox(

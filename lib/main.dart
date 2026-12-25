@@ -8,11 +8,13 @@ import 'services/api.dart';
 import 'services/browser/api.dart';
 import 'services/browser/file_drop.dart';
 import 'services/browser/leave_warning.dart';
+import 'services/browser/link_opener.dart';
 import 'services/browser/media_picker.dart';
 import 'services/browser/player.dart';
 import 'services/browser/project_storage.dart';
 import 'services/browser/video_exporter.dart';
 import 'services/file_drop.dart';
+import 'services/link_opener.dart';
 import 'services/media_picker.dart';
 import 'services/player.dart';
 import 'services/project_storage.dart';
@@ -25,6 +27,7 @@ void main() {
     overrides: [
       apiProvider.overrideWithValue(callServer),
       fileDropProvider.overrideWithValue(BrowserFileDrop()),
+      linkOpenerProvider.overrideWithValue(openLink),
       mediaPickerProvider.overrideWithValue(BrowserMediaPicker()),
       playerProvider.overrideWithValue(BrowserPlayer()),
       projectStorageProvider.overrideWithValue(BrowserProjectStorage()),

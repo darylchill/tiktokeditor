@@ -260,12 +260,14 @@ Future<String> _run(
   String input,
   Directory folder,
 ) async {
+  final path = searchPath();
   final Process process;
   try {
     process = await Process.start(
-      command,
+      await _find(command, path) ?? command,
       arguments,
       workingDirectory: folder.path,
+      environment: {'PATH': path},
     );
   } on ProcessException {
     throw AiException('$command is not installed on this Mac.');
@@ -500,14 +502,138 @@ Future<String> _ollama(AiQuestion question) async {
   return '${(reply as Map)['message']?['content']}';
 }
 
-Future<bool> _installed(String command) async =>
-    (await Process.run('which', [command])).exitCode == 0;
+/// 20261225 - Where commands are looked for: the usual places, then the folders
+/// that the Claude and Codex installers use. The app keeps the settings it
+/// started with, so without these it would miss one installed since then.
+String searchPath({
+  Map<String, String>? environment,
+  List<String>? extraFolders,
+}) {
+  final env = environment ?? Platform.environment;
+  return [
+    env['PATH'] ?? '/usr/bin:/bin',
+    ...extraFolders ??
+        [
+          if (env['HOME'] case final home?) '$home/.local/bin',
+          '/opt/homebrew/bin',
+          '/usr/local/bin',
+        ],
+  ].join(':');
+}
 
-Future<List<Map<String, dynamic>>> listProviders() async {
-  final (claude, codex) = await (
-    _installed('claude'),
-    _installed('codex'),
-  ).wait;
+/// 20261225 - The full address of [command], or null when it is not installed.
+Future<String?> _find(String command, String path) async {
+  final found = await Process.run(
+    '/usr/bin/which',
+    [command],
+    environment: {'PATH': path},
+  );
+  return found.exitCode == 0 ? '${found.stdout}'.trim() : null;
+}
+
+/// 20261225 - True only when the program itself says nobody is signed in. An
+/// older version, a slow one or an unknown answer does not lock the person out.
+Future<bool> _signedOut(
+  String program,
+  List<String> arguments,
+  RegExp answer,
+  Map<String, String> environment,
+) async {
+  try {
+    final process = await Process.start(
+      program,
+      arguments,
+      environment: environment,
+    );
+    unawaited(process.stdin.close().catchError((_) {}));
+    final text = Future.wait([
+      process.stdout.transform(utf8.decoder).join(),
+      process.stderr.transform(utf8.decoder).join(),
+    ]);
+    final output = await text.timeout(
+      const Duration(seconds: 5),
+      onTimeout: () {
+        process.kill();
+        return const [];
+      },
+    );
+    return answer.hasMatch(output.join('\n'));
+  } on Exception {
+    return false;
+  }
+}
+
+/// 20261225 - Describes Claude or Codex. When only the sign-in is left,
+/// `signIn` is the command for it.
+Future<Map<String, dynamic>> _program({
+  required String id,
+  required String label,
+  required String name,
+  required List<String> status,
+  required RegExp signedOut,
+  required String login,
+  required Map<String, String> environment,
+  required String path,
+  bool hasKey = false,
+}) async {
+  final program = await _find(id, path);
+  if (program == null) {
+    return {
+      'id': id,
+      'label': label,
+      'ready': false,
+      'note': '$name is not installed.',
+    };
+  }
+  final out =
+      !hasKey &&
+      await _signedOut(program, status, signedOut, {
+        ...environment,
+        'PATH': path,
+      });
+  // A new Terminal window may not know the installer's folder either.
+  final usual = await _find(id, environment['PATH'] ?? '') != null;
+  return {
+    'id': id,
+    'label': label,
+    'ready': !out,
+    'note': out ? '$name is not signed in.' : '',
+    if (out) 'signIn': '${usual ? id : '"$program"'} $login',
+  };
+}
+
+/// 20261224 - Lists the AIs and whether each is ready. Tests pass their own
+/// [environment] and [extraFolders].
+Future<List<Map<String, dynamic>>> listProviders({
+  Map<String, String>? environment,
+  List<String>? extraFolders,
+}) async {
+  final env = environment ?? Platform.environment;
+  final path = searchPath(environment: env, extraFolders: extraFolders);
+  final programs = await [
+    _program(
+      id: 'claude',
+      label: 'Claude',
+      name: 'Claude Code',
+      status: ['auth', 'status'],
+      signedOut: RegExp(r'"loggedIn"\s*:\s*false'),
+      login: 'auth login',
+      environment: env,
+      path: path,
+    ),
+    _program(
+      id: 'codex',
+      label: 'Codex',
+      name: 'Codex',
+      status: ['login', 'status'],
+      signedOut: RegExp('^Not logged in', multiLine: true),
+      login: 'login',
+      environment: env,
+      path: path,
+      // Codex accepts this key without a sign-in, but does not mention it.
+      hasKey: (env['CODEX_API_KEY'] ?? '').isNotEmpty,
+    ),
+  ].wait;
   var models = <String>[];
   var ollamaNote = '';
   try {
@@ -518,20 +644,9 @@ Future<List<Map<String, dynamic>>> listProviders() async {
   } on AiException {
     ollamaNote = 'Ollama is not running. Open it, then refresh.';
   }
-  final hasKey = (Platform.environment['GEMINI_API_KEY'] ?? '').isNotEmpty;
+  final hasKey = (env['GEMINI_API_KEY'] ?? '').isNotEmpty;
   return [
-    {
-      'id': 'claude',
-      'label': 'Claude',
-      'ready': claude,
-      'note': claude ? '' : 'Claude Code is not installed.',
-    },
-    {
-      'id': 'codex',
-      'label': 'Codex',
-      'ready': codex,
-      'note': codex ? '' : 'Codex is not installed.',
-    },
+    ...programs,
     {
       'id': 'gemini',
       'label': 'Gemini',

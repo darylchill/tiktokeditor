@@ -55,6 +55,87 @@ void main() {
 
   String own() => 'http://localhost:${server.port}';
 
+  group('looking for Claude and Codex', () {
+    late Directory home;
+    setUp(() async {
+      home = await Directory.systemTemp.createTemp('editor_home');
+    });
+    tearDown(() => home.delete(recursive: true));
+
+    /// 20261225 - Puts a small program in place of the real [name].
+    Future<void> program(
+      String name,
+      String script, {
+      String at = 'bin',
+    }) async {
+      final file = File('${home.path}/$at/$name');
+      await file.create(recursive: true);
+      await file.writeAsString('#!/bin/sh\n$script\n');
+      await Process.run('chmod', ['+x', file.path]);
+    }
+
+    /// 20261225 - Asks about [id] on a Mac with only the programs of the test.
+    Future<Map<String, dynamic>> find(
+      String id, {
+      Map<String, String> settings = const {},
+    }) async => (await listProviders(
+      environment: {
+        'HOME': home.path,
+        'PATH': '${home.path}/bin:/usr/bin:/bin',
+        ...settings,
+      },
+      extraFolders: ['${home.path}/.local/bin'],
+    )).singleWhere((p) => p['id'] == id);
+
+    test('says when one is not installed', () async {
+      for (final id in ['claude', 'codex']) {
+        final found = await find(id);
+        expect(found['ready'], false);
+        expect(found['signIn'], null);
+        expect(found['note'], contains('not installed'));
+      }
+    });
+
+    test('says when one is not signed in, and how to sign in', () async {
+      await program('claude', 'echo \'{ "loggedIn": false }\'; exit 1');
+      await program('codex', 'echo "Not logged in" >&2; exit 1');
+      final claude = await find('claude');
+      expect(claude['ready'], false);
+      expect(claude['signIn'], 'claude auth login');
+      expect(claude['note'], contains('not signed in'));
+      final codex = await find('codex');
+      expect(codex['ready'], false);
+      expect(codex['signIn'], 'codex login');
+    });
+
+    test('is ready when signed in', () async {
+      await program('claude', 'echo \'{ "loggedIn": true }\'');
+      await program('codex', 'echo "Logged in using ChatGPT" >&2');
+      expect((await find('claude'))['ready'], true);
+      expect((await find('codex'))['ready'], true);
+    });
+
+    test('is ready when an older version cannot say', () async {
+      await program('claude', 'echo "unknown command"; exit 1');
+      expect((await find('claude'))['ready'], true);
+    });
+
+    test('is ready when Codex has a key in its settings', () async {
+      await program('codex', 'echo "Not logged in" >&2; exit 1');
+      final codex = await find('codex', settings: {'CODEX_API_KEY': 'k'});
+      expect(codex['ready'], true);
+    });
+
+    test('finds one installed after the app was started', () async {
+      const signedOut = 'echo \'{ "loggedIn": false }\'; exit 1';
+      await program('claude', signedOut, at: '.local/bin');
+      expect(
+        (await find('claude'))['signIn'],
+        '"${home.path}/.local/bin/claude" auth login',
+      );
+    });
+  });
+
   test('serves the app but nothing outside it', () async {
     expect(await send('GET', '/'), (200, 'home'));
     expect((await send('GET', '/%2e%2e/pubspec.yaml')).$1, 404);

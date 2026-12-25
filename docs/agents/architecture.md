@@ -65,7 +65,7 @@ Before the first plan, `POST /api/suggest` picks the style, unless the person ch
 
 | Request | Does |
 |---|---|
-| `GET /api/providers` | Lists the AIs and whether each is ready |
+| `GET /api/providers` | Lists the AIs, whether each is ready, and the command to sign in if only that is missing |
 | `POST /api/suggest` | Returns a style and the reason, or a draft of a new style |
 | `GET /api/styles` | Lists the learned styles |
 | `POST /api/styles` | Saves a reviewed draft |

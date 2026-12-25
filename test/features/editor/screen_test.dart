@@ -16,6 +16,7 @@ import 'package:tiktokeditor/features/project/models/media_item.dart';
 import 'package:tiktokeditor/features/project/notifier.dart';
 import 'package:tiktokeditor/services/api.dart';
 import 'package:tiktokeditor/services/file_drop.dart';
+import 'package:tiktokeditor/services/link_opener.dart';
 import 'package:tiktokeditor/services/media_picker.dart';
 import 'package:tiktokeditor/services/player.dart';
 import 'package:tiktokeditor/services/project_storage.dart';
@@ -39,19 +40,41 @@ void main() {
   late FakeExporter exporter;
   late FakeStorage storage;
 
+  late List<Map<String, dynamic>> providers;
+  late List<String> links;
+
   late Map<String, dynamic> suggestion;
-  setUp(
-    () => suggestion = {
+  setUp(() {
+    suggestion = {
       'style': 'color-exchange',
       'reason': 'Each round shows one gift color.',
       'draft': null,
+    };
+    providers = [
+      {'id': 'claude', 'label': 'Claude', 'ready': true},
+    ];
+    links = [];
+  });
+
+  /// 20261225 - The AIs of a Mac where nobody has set one up.
+  List<Map<String, dynamic>> noAi() => [
+    {
+      'id': 'claude',
+      'label': 'Claude',
+      'ready': false,
+      'note': 'Claude Code is not installed.',
     },
-  );
+    {
+      'id': 'codex',
+      'label': 'Codex',
+      'ready': false,
+      'note': 'Codex is not installed.',
+    },
+    {'id': 'gemini', 'label': 'Gemini', 'ready': true, 'needsKey': true},
+  ];
 
   Future<dynamic> api(String path, [Object? body]) async => switch (path) {
-    '/api/providers' => [
-      {'id': 'claude', 'label': 'Claude', 'ready': true},
-    ],
+    '/api/providers' => providers,
     '/api/check' => [
       if ('${(body as Map)['text']}'.contains('cure'))
         {'level': 'BLOCK', 'found': 'cure', 'why': 'medical claim'},
@@ -84,6 +107,7 @@ void main() {
         playerProvider.overrideWithValue(FakePlayer()),
         mediaPickerProvider.overrideWithValue(picker),
         fileDropProvider.overrideWithValue(files),
+        linkOpenerProvider.overrideWithValue(links.add),
         videoExporterProvider.overrideWithValue(exporter),
         projectStorageProvider.overrideWithValue(storage),
       ],
@@ -122,9 +146,104 @@ void main() {
     await expectLater(rootBundle.load(appIcon), completes);
   });
 
+  testWidgets('a first-time user without an AI is told how to get one', (
+    tester,
+  ) async {
+    providers = noAi();
+    final copied = <String>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied.add('${(call.arguments as Map)['text']}');
+        }
+        return null;
+      },
+    );
+    await open(tester);
+    // Gemini needs a key, so it is not chosen for them.
+    expect(find.text('Claude Code is not installed.'), findsOneWidget);
+    expect(find.text('Get an AI ready'), findsOneWidget);
+    expect(find.textContaining('claude.ai/install.sh'), findsOneWidget);
+    expect(find.textContaining('codex/install.sh'), findsOneWidget);
+
+    await tester.ensureVisible(find.byTooltip('Copy').first);
+    await tester.tap(find.byTooltip('Copy').first);
+    await tester.pump();
+    expect(copied, ['curl -fsSL https://claude.ai/install.sh | bash']);
+
+    await tester.ensureVisible(find.text('Claude Code guide'));
+    await tester.tap(find.text('Claude Code guide'));
+    expect(links, ['https://code.claude.com/docs/en/quickstart']);
+  });
+
+  testWidgets('after installing, the guide asks to sign in, then moves on', (
+    tester,
+  ) async {
+    providers = noAi();
+    await open(tester);
+    providers[1] = {
+      ...providers[1],
+      'note': 'Codex is not signed in.',
+      'signIn': 'codex login',
+    };
+    await tester.ensureVisible(find.text('Check again'));
+    await tester.tap(find.text('Check again'));
+    await tester.pumpAndSettle();
+    expect(find.text('codex login'), findsOneWidget);
+    expect(find.textContaining('codex/install.sh'), findsNothing);
+
+    providers[1] = {'id': 'codex', 'label': 'Codex', 'ready': true};
+    await tester.ensureVisible(find.text('Check again'));
+    await tester.tap(find.text('Check again'));
+    await tester.pumpAndSettle();
+    expect(find.text('Check again'), findsNothing);
+    expect(find.text('Add your clips'), findsWidgets);
+    expect(find.text('Codex'), findsOneWidget);
+  });
+
+  testWidgets('Gemini can be used without Claude or Codex', (tester) async {
+    providers = noAi();
+    await open(tester);
+    await tester.ensureVisible(find.text('Use a Gemini key instead'));
+    await tester.tap(find.text('Use a Gemini key instead'));
+    await tester.pumpAndSettle();
+    expect(find.text('Check again'), findsOneWidget);
+    await tester.enterText(
+      find.widgetWithText(TextField, 'API key (not saved)'),
+      'key',
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Check again'), findsNothing);
+  });
+
+  testWidgets('the guide follows the first video and then leaves', (
+    tester,
+  ) async {
+    await open(tester);
+    int done() => find.byIcon(Icons.check_circle).evaluate().length;
+    expect(find.text('Press Start'), findsOneWidget);
+    expect(done(), 1);
+    await fill(tester, 'Soap to po');
+    expect(done(), 3);
+    await tester.tap(find.text('Start'));
+    await tester.pumpAndSettle();
+    expect(find.text('Press Start'), findsNothing);
+  });
+
+  testWidgets('the setup fits a small window', (tester) async {
+    providers = noAi();
+    await open(tester);
+    tester.view.physicalSize = const Size(1200, 640);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), null);
+    // Someone coming back from Terminal must see what to press.
+    expect(find.text('Check again').hitTestable(), findsOneWidget);
+  });
+
   testWidgets('from an empty project to an exported video', (tester) async {
     await open(tester);
-    expect(find.text('Add your clips'), findsOneWidget);
+    expect(find.text('Add your clips'), findsWidgets);
     await fill(tester, 'Soap to po');
     expect(find.text('soap.mp4'), findsOneWidget);
     await tester.tap(find.text('Start'));
