@@ -8,14 +8,30 @@ import 'ai_setup.dart';
 
 /// 20261225 - The steps to a first video, shown until the project has a cut.
 /// The next step to do is explained, and finished ones are ticked.
-class Guide extends ConsumerWidget {
+class Guide extends ConsumerStatefulWidget {
   /// 20261225 - Follows the [project] on screen.
   const Guide(this.project, {super.key});
   final ProjectState project;
 
-  /// 20261225 - Scrolls, because the AI setup is taller than a small window.
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<Guide> createState() => _GuideState();
+}
+
+class _GuideState extends ConsumerState<Guide> {
+  final _scroll = ScrollController();
+
+  /// 20261225 - Lets go of the scroll position.
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  /// 20261225 - Scrolls with a visible bar, because the AI setup is taller than
+  /// a small window.
+  @override
+  Widget build(BuildContext context) {
+    final project = widget.project;
     final ai = ref.watch(aiProvider);
     final steps = [
       (
@@ -51,36 +67,50 @@ class Guide extends ConsumerWidget {
       ),
     ];
     final next = steps.indexWhere((s) => !s.done);
+    // While the AIs are being looked up, nothing is wrong yet.
+    final setup = next == 0 && ai.option != null;
     return ColoredBox(
       color: panelColor,
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(20, 14, 20, 14),
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 620),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: 12,
-              children: [
-                const Text(
-                  'How to make a video',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
-                ),
-                for (final (i, step) in steps.indexed)
-                  _Step(
-                    number: i + 1,
-                    title: step.title,
-                    done: step.done,
-                    help: i == next ? step.help : null,
-                    // While the AIs are being looked up, nothing is wrong yet.
-                    more: i == 0 && i == next && ai.option != null
-                        ? const AiSetup()
-                        : null,
+      child: Column(
+        children: [
+          Expanded(
+            child: Scrollbar(
+              controller: _scroll,
+              thumbVisibility: true,
+              child: SingleChildScrollView(
+                controller: _scroll,
+                padding: const EdgeInsets.fromLTRB(20, 14, 20, 14),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 620),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: 12,
+                      children: [
+                        const Text(
+                          'How to make a video',
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        for (final (i, step) in steps.indexed)
+                          _Step(
+                            number: i + 1,
+                            title: step.title,
+                            done: step.done,
+                            help: i == next ? step.help : null,
+                            more: i == 0 && setup ? const AiSetup() : null,
+                          ),
+                      ],
+                    ),
                   ),
-              ],
+                ),
+              ),
             ),
           ),
-        ),
+          if (setup) const AiSetupBar(),
+        ],
       ),
     );
   }

@@ -36,14 +36,14 @@ class AiSetup extends ConsumerWidget {
     final ai = ref.watch(aiProvider);
     final chosen = ai.option!;
     if (chosen.ready) {
-      return _Checked(
+      return Text(
         chosen.needsKey
             ? 'Paste your ${chosen.label} API key in the box at the top. It is '
                   'not saved. Or choose Claude or Codex there.'
             : '${ai.missing}, at the top.',
       );
     }
-    if (!_programs.containsKey(chosen.id)) return _Checked(chosen.note);
+    if (!_programs.containsKey(chosen.id)) return Text(chosen.note);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -55,12 +55,6 @@ class AiSetup extends ConsumerWidget {
         for (final option in ai.options)
           if (!option.ready && _programs.containsKey(option.id))
             _Program(option),
-        const _Checked('When Terminal has finished, come back here.'),
-        if (ai.options.any((o) => o.id == 'gemini'))
-          TextButton(
-            onPressed: () => ref.read(aiProvider.notifier).choose('gemini'),
-            child: const Text('Use a Gemini key instead'),
-          ),
       ],
     );
   }
@@ -138,27 +132,38 @@ class _Program extends ConsumerWidget {
   }
 }
 
-/// 20261225 - What to do, with a button that looks for AIs again.
-class _Checked extends ConsumerWidget {
-  /// 20261225 - Shows [text] above the button.
-  const _Checked(this.text);
-  final String text;
+/// 20261225 - What to press after the setup. It stays in view under the guide,
+/// so someone coming back from Terminal sees it.
+class AiSetupBar extends ConsumerWidget {
+  /// 20261225 - Goes with [AiSetup].
+  const AiSetupBar({super.key});
 
-  /// 20261225 - The same check as the button at the top.
+  /// 20261225 - Makes the same check as the button at the top.
   @override
-  Widget build(BuildContext context, WidgetRef ref) => Padding(
-    padding: const EdgeInsets.only(top: 12),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: 8,
-      children: [
-        Text(text),
-        FilledButton.icon(
-          onPressed: ref.read(editorProvider.notifier).loadAis,
-          icon: const Icon(Icons.refresh, size: 18),
-          label: const Text('Check again'),
-        ),
-      ],
-    ),
-  );
+  Widget build(BuildContext context, WidgetRef ref) {
+    final ai = ref.watch(aiProvider);
+    return Container(
+      width: double.infinity,
+      color: barColor,
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
+      child: Wrap(
+        spacing: 12,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          const Text('Finished?'),
+          FilledButton.icon(
+            onPressed: ref.read(editorProvider.notifier).loadAis,
+            icon: const Icon(Icons.refresh, size: 18),
+            label: const Text('Check again'),
+          ),
+          if (ai.optionId != 'gemini' &&
+              ai.options.any((o) => o.id == 'gemini'))
+            TextButton(
+              onPressed: () => ref.read(aiProvider.notifier).choose('gemini'),
+              child: const Text('Use a Gemini key instead'),
+            ),
+        ],
+      ),
+    );
+  }
 }

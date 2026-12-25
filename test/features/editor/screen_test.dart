@@ -237,7 +237,8 @@ void main() {
     tester.view.physicalSize = const Size(1200, 640);
     await tester.pumpAndSettle();
     expect(tester.takeException(), null);
-    await tester.ensureVisible(find.text('Check again'));
+    // Someone coming back from Terminal must see what to press.
+    expect(find.text('Check again').hitTestable(), findsOneWidget);
   });
 
   testWidgets('from an empty project to an exported video', (tester) async {
