@@ -1,7 +1,7 @@
 name: tiktokeditor
 description: "AI video editor that follows your TikTok style skills."
 publish_to: 'none'
-version: 0.2.0+2
+version: 0.2.1+3
 
 environment:
   sdk: ^3.14.3
@@ -20,3 +20,5 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - web/icons/Icon-192.png

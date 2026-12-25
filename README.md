@@ -3,7 +3,7 @@
 An AI video editor for TikToks. Say what video you want, load your clips and a script, press **Start**, and the AI
 picks the shots, title and captions. You adjust the result and export a vertical MP4.
 
-It runs on your Mac and opens in the browser. Version 0.2.0; see the [changelog](CHANGELOG.md).
+It runs on your Mac and opens in the browser. Version 0.2.1; see the [changelog](CHANGELOG.md).
 
 ## Start
 

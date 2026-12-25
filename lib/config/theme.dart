@@ -1,5 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
+/// 20261225 - The icon the browser also uses. Drawn in web/icons/icon.svg.
+const appIcon = 'web/icons/Icon-192.png';
+
 const accent = Color(0xFF21D4C8);
 const panelColor = Color(0xFF1B1B1F);
 const barColor = Color(0xFF151518);

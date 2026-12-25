@@ -64,7 +64,13 @@ class TopBar extends ConsumerWidget {
       padding: const EdgeInsets.symmetric(horizontal: 14),
       child: Row(
         children: [
-          const Icon(Icons.movie_edit, color: accent),
+          Image.asset(
+            appIcon,
+            key: const Key('app-icon'),
+            width: 30,
+            filterQuality: FilterQuality.medium,
+            excludeFromSemantics: true,
+          ),
           const SizedBox(width: 8),
           if (MediaQuery.sizeOf(context).width > 820) ...[
             const Text(

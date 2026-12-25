@@ -1,10 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tiktokeditor/app.dart';
+import 'package:tiktokeditor/config/theme.dart';
 import 'package:tiktokeditor/config/video_styles.dart';
 import 'package:tiktokeditor/features/editor/notifier.dart';
 import 'package:tiktokeditor/features/editor/widgets/script_panel.dart';
@@ -103,6 +105,13 @@ void main() {
     await tester.enterText(_script, script);
     await tester.pump(const Duration(seconds: 1));
   }
+
+  testWidgets('the header shows the app icon', (tester) async {
+    await open(tester);
+    final icon = tester.widget<Image>(find.byKey(const Key('app-icon')));
+    expect((icon.image as AssetImage).assetName, appIcon);
+    await expectLater(rootBundle.load(appIcon), completes);
+  });
 
   testWidgets('from an empty project to an exported video', (tester) async {
     await open(tester);

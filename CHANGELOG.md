@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1 (2026-12-25)
+
+- The app has its own icon, in the browser tab, the header and when installed from the browser
+
 ## 0.2.0 (2026-12-25)
 
 An AI assistant chooses how to edit, and you can work on several videos at once.
