@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.2 (2026-12-25)
+
+- Drag clips and a voiceover from Finder and drop them anywhere on the page. Before, dropping a file could open it in
+  place of the editor
+- The starter opens only Chrome, Edge or Brave. If you have none, it says so and offers the Chrome download page,
+  instead of opening a browser that cannot edit
+- When a clip cannot be read, the error names its format and says what to do
+
 ## 0.2.1 (2026-12-25)
 
 - The app has its own icon, in the browser tab, the header and when installed from the browser

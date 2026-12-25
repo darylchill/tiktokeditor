@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../services/file_drop.dart';
 import '../../services/media_picker.dart';
 import '../../services/player.dart';
 import '../../services/video_exporter.dart';
@@ -107,18 +108,30 @@ class EditorNotifier extends Notifier<EditorState> {
       .read(mediaPickerProvider)
       .open(
         asVoice: false,
-        onPicked: (loaders) async {
-          final number = state.current;
-          final split = loaders.length > 1
-              ? await askSplit(loaders.length)
-              : false;
-          if (split == null || !ref.mounted) return;
-          if (split) return _addSplit(loaders);
-          await ref
-              .read(projectProvider(number).notifier)
-              .addMedia(loaders, asVoice: false);
-        },
+        onPicked: (loaders) => _addClips(loaders, askSplit),
       );
+
+  /// 20261225 - Adds clips after asking about several. Returns the project that
+  /// got the first one, or null when the person changed their mind.
+  Future<({int number, bool split})?> _addClips(
+    List<MediaLoader> loaders,
+    Future<bool?> Function(int count) askSplit,
+  ) async {
+    var number = state.current;
+    final split = loaders.length > 1 ? await askSplit(loaders.length) : false;
+    if (split == null || !ref.mounted) return null;
+    if (split) {
+      final adding = _addSplit(loaders);
+      // The tabs are open by now, and the person may switch while files load.
+      number = state.current;
+      await adding;
+    } else {
+      await ref
+          .read(projectProvider(number).notifier)
+          .addMedia(loaders, asVoice: false);
+    }
+    return (number: number, split: split);
+  }
 
   /// 20261224 - Lets the person add a voiceover to the project on screen.
   void pickVoice() => ref
@@ -139,6 +152,55 @@ class EditorNotifier extends Notifier<EditorState> {
             .read(projectProvider(state.current).notifier)
             .addExamples(loaders),
       );
+
+  /// 20261225 - Adds files dropped on the page: videos as clips, as [pickClips]
+  /// does, and one sound file as the voiceover. Says why any were left out.
+  Future<void> addDropped(
+    DroppedFiles files,
+    Future<bool?> Function(int count) askSplit,
+  ) async {
+    var number = state.current;
+    if (_project(number).busy != null) {
+      return ref
+          .read(projectProvider(number).notifier)
+          .setError(
+            'This project is busy. Drop the files again when it is done.',
+          );
+    }
+    var split = false;
+    if (files.clips.isNotEmpty) {
+      final added = await _addClips(files.clips, askSplit);
+      if (added == null) return;
+      (:number, :split) = added;
+    } else {
+      ref.read(projectProvider(number).notifier).setError(null);
+    }
+    // Reading files takes a while, and the project may be closed by now.
+    if (!ref.mounted || !state.projects.contains(number)) return;
+    final project = ref.read(projectProvider(number).notifier);
+    final problems = <String>[
+      ?_project(number).error,
+      if (files.others.isNotEmpty)
+        'Not a video or sound file: ${files.others.join(', ')}.',
+    ];
+    if (files.voices.isNotEmpty) {
+      if (split) {
+        problems.add(
+          'The voiceover was not added, because each clip has its own project.',
+        );
+      } else if (files.voices.length > 1) {
+        problems.add('A video has one voiceover, so drop only one sound file.');
+      } else if (_project(number).edit.voice != null) {
+        problems.add('Remove the voiceover first, then drop the new one.');
+      } else {
+        project.setError(null);
+        await project.addMedia(files.voices, asVoice: true);
+        if (!ref.mounted || !state.projects.contains(number)) return;
+        problems.addAll([?_project(number).error]);
+      }
+    }
+    project.setError(problems.isEmpty ? null : problems.join('\n'));
+  }
 
   /// 20261224 - Gives each clip its own project and shows the first. The open
   /// project takes one only if it has no clips yet.

@@ -7,39 +7,39 @@ import '../../project/state.dart';
 import '../notifier.dart';
 import 'panel.dart';
 
+/// 20261224 - Asks whether [count] clips are one video or one each.
+Future<bool?> askSplit(BuildContext context, int count) async {
+  if (!context.mounted) return null;
+  return showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: Text('You chose $count clips'),
+      content: const Text(
+        'Are they all for one video, or is each one a different video?',
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        OutlinedButton(
+          onPressed: () => Navigator.pop(context, false),
+          child: const Text('One video from all'),
+        ),
+        OutlinedButton(
+          onPressed: () => Navigator.pop(context, true),
+          child: const Text('A project for each'),
+        ),
+      ],
+    ),
+  );
+}
+
 /// 20261224 - The clips and voiceover, and buttons to add or remove them.
 class MediaPanel extends ConsumerWidget {
   /// 20261224 - Lists the files of the [project] on screen.
   const MediaPanel(this.project, {super.key});
   final ProjectState project;
-
-  /// 20261224 - Asks whether [count] clips are one video or one each.
-  Future<bool?> _askSplit(BuildContext context, int count) async {
-    if (!context.mounted) return null;
-    return showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text('You chose $count clips'),
-        content: const Text(
-          'Are they all for one video, or is each one a different video?',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          OutlinedButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('One video from all'),
-          ),
-          OutlinedButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('A project for each'),
-          ),
-        ],
-      ),
-    );
-  }
 
   /// 20261224 - Locks every change while the project is busy.
   @override
@@ -53,11 +53,19 @@ class MediaPanel extends ConsumerWidget {
         const Heading('Clips'),
         OutlinedButton.icon(
           onPressed: idle
-              ? () => editor.pickClips((count) => _askSplit(context, count))
+              ? () => editor.pickClips((count) => askSplit(context, count))
               : null,
           icon: const Icon(Icons.add, size: 18),
           label: const Text('Add clips'),
         ),
+        if (project.edit.clips.isEmpty)
+          const Padding(
+            padding: EdgeInsets.only(top: 6),
+            child: Text(
+              'Or drop files anywhere on this page.',
+              style: TextStyle(color: faint, fontSize: 12),
+            ),
+          ),
         const SizedBox(height: 8),
         for (final (i, clip) in project.edit.clips.indexed)
           Padding(

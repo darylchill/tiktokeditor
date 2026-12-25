@@ -102,12 +102,19 @@ function speedAudio(audio, start, end, speed) {
   return out;
 }
 
+// Only Chrome, Edge, Brave and their relatives have userAgentData. Others often lack HEVC, the usual phone format.
+const readableHint = () => navigator.userAgentData
+  ? 'Convert it to H.264 (MP4), then add it again.'
+  : 'Open the editor in Chrome, Edge or Brave.';
+
 async function openVideo(file) {
   const input = new Input({ formats: ALL_FORMATS, source: new BlobSource(file) });
   const track = await input.getPrimaryVideoTrack();
   if (!track || !(await track.canDecode())) {
+    const format = track?.codec?.toUpperCase();
     input.dispose();
-    throw new Error(`${file.name} uses a video format this browser cannot read.`);
+    const problem = format ? `is ${format}, which` : 'uses a video format';
+    throw new Error(`${file.name} ${problem} this browser cannot read. ${readableHint()}`);
   }
   return { input, track };
 }

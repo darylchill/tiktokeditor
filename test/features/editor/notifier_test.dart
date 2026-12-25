@@ -12,6 +12,7 @@ import 'package:tiktokeditor/features/project/notifier.dart';
 import 'package:tiktokeditor/features/project/state.dart';
 import 'package:tiktokeditor/features/styles/notifier.dart';
 import 'package:tiktokeditor/services/api.dart';
+import 'package:tiktokeditor/services/file_drop.dart';
 import 'package:tiktokeditor/services/media_picker.dart';
 import 'package:tiktokeditor/services/player.dart';
 import 'package:tiktokeditor/services/video_exporter.dart';
@@ -343,6 +344,103 @@ void main() {
     ]);
     await pumpEventQueue();
     expect(shown().edit.voice!.name, 'v.mp3');
+  });
+
+  group('dropped files', () {
+    /// 20261225 - A file that loads, or fails with "cannot read".
+    MediaLoader file(String name, {bool broken = false}) => () async {
+      if (broken) throw 'cannot read $name';
+      return MediaItem(
+        name: name,
+        duration: 4,
+        loudness: const [],
+        handle: Object(),
+      );
+    };
+    List<String> clips(int number) => [
+      for (final c in at(number).edit.clips) c.name,
+    ];
+    Future<bool?> neverAsked(int count) => fail('asked about $count clips');
+
+    test('become a clip and the voiceover', () async {
+      await w.addDropped(
+        DroppedFiles(clips: [file('a.mp4')], voices: [file('v.mp3')]),
+        neverAsked,
+      );
+      expect(clips(1), ['a.mp4']);
+      expect(shown().edit.voice!.name, 'v.mp3');
+      expect(shown().error, isNull);
+    });
+
+    test('keep every problem on screen', () async {
+      await w.addDropped(
+        DroppedFiles(
+          clips: [file('a.mp4', broken: true)],
+          voices: [file('v.mp3')],
+          others: ['notes.pdf'],
+        ),
+        neverAsked,
+      );
+      expect(shown().edit.voice!.name, 'v.mp3');
+      expect(shown().error, contains('cannot read a.mp4'));
+      expect(shown().error, contains('notes.pdf'));
+    });
+
+    test('never replace a voiceover or guess between two', () async {
+      await w.addDropped(
+        DroppedFiles(voices: [file('v1.mp3'), file('v2.mp3')]),
+        neverAsked,
+      );
+      expect(shown().edit.voice, isNull);
+      expect(shown().error, contains('one voiceover'));
+      await w.addDropped(DroppedFiles(voices: [file('v1.mp3')]), neverAsked);
+      await w.addDropped(DroppedFiles(voices: [file('v2.mp3')]), neverAsked);
+      expect(shown().edit.voice!.name, 'v1.mp3');
+      expect(shown().error, contains('Remove the voiceover'));
+    });
+
+    test('replace the last problem instead of adding to it', () async {
+      const files = DroppedFiles(others: ['notes.pdf']);
+      await w.addDropped(files, neverAsked);
+      final first = shown().error;
+      await w.addDropped(files, neverAsked);
+      expect(first, contains('notes.pdf'));
+      expect(shown().error, first);
+    });
+
+    test('can each get a project, without the voiceover', () async {
+      await w.addDropped(
+        DroppedFiles(
+          clips: [file('a.mp4'), file('b.mp4')],
+          voices: [file('v.mp3')],
+        ),
+        (count) async => true,
+      );
+      expect(clips(1), ['a.mp4']);
+      expect(clips(2), ['b.mp4']);
+      expect(at(1).edit.voice, isNull);
+      expect(tabs().current, 1);
+      expect(shown().error, contains('voiceover was not added'));
+    });
+
+    test('add nothing when the question is dismissed', () async {
+      await w.addDropped(
+        DroppedFiles(
+          clips: [file('a.mp4'), file('b.mp4')],
+          voices: [file('v.mp3')],
+        ),
+        (count) async => null,
+      );
+      expect(clips(1), isEmpty);
+      expect(shown().edit.voice, isNull);
+    });
+
+    test('are refused with a reason while the project is busy', () async {
+      edit(1).setBusy('Editing');
+      await w.addDropped(DroppedFiles(clips: [file('a.mp4')]), neverAsked);
+      expect(clips(1), isEmpty);
+      expect(shown().error, contains('busy'));
+    });
   });
 
   test('a server that does not answer is shown, then cleared', () async {

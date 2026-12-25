@@ -7,7 +7,7 @@
 An AI video editor for TikToks. Say what video you want, load your clips and a script, press **Start**, and the AI
 picks the shots, title and captions. You adjust the result and export a vertical MP4.
 
-It runs on your Mac and opens in the browser. Version 0.2.1; see the [changelog](CHANGELOG.md).
+It runs on your Mac and opens in the browser. Version 0.2.2; see the [changelog](CHANGELOG.md).
 
 <p align="center">
   <img src="docs/images/editor.jpg" alt="The editor with a finished edit of a coffee mug video: clips on the left, preview in the middle, script and warnings on the right, timeline below" width="900">
@@ -20,8 +20,9 @@ You need:
 - Chrome, Edge or Brave
 - one AI (see [Choosing an AI](#choosing-an-ai))
 
-Double-click **Start tiktokeditor.command** in the project folder. It opens the app in your browser. The first start,
-and any start after a change, takes about half a minute. Keep its Terminal window open while you edit; closing it
+Double-click **Start tiktokeditor.command** in the project folder. It opens the app in Chrome, Edge or
+Brave, never Firefox or Safari, which may not read phone videos or export. The first start, and any start after a
+change, takes about half a minute. Keep its Terminal window open while you edit; closing it
 stops the app.
 
 From a terminal, `./start.sh` does the same without opening the browser. The address is http://localhost:7077.
@@ -30,7 +31,9 @@ From a terminal, `./start.sh` does the same without opening the browser. The add
 
 1. Choose an AI and say what video you want, such as "color exchange gifts". You can also add up to five example
    videos to copy the editing from.
-2. Add your clips, and a voiceover if you have one. Without one, the clips keep their own sound.
+2. Add your clips, and a voiceover if you have one. Without one, the clips keep their own sound. You can also drag
+   the files from Finder and drop them anywhere on the page. To use the sound of an MP4 as the voiceover, press
+   **Add voiceover** instead.
 3. Paste the script and press **Start**. The assistant chooses how to edit and says why. To see its choice first,
    press **Suggest style**; to pick another, press **Change**.
 4. Adjust: trim, split, move, delete or speed up shots (1x, 1.5x, 2x), and edit the title and captions.

@@ -5,12 +5,14 @@ url="http://localhost:${PORT:-7077}"
 
 running() { curl -s -m 2 "$url" | grep -q '<title>tiktokeditor</title>'; }
 
-# Safari cannot make the videos, so a browser that can is preferred.
+# Opens only a browser that can read phone videos and export. Firefox and Safari are never used.
 show() {
   for browser in "Google Chrome" "Microsoft Edge" "Brave Browser"; do
     open -a "$browser" "$url" 2>/dev/null && return
   done
-  open "$url"
+  echo "No supported browser found. Install Chrome, Edge or Brave, then open $url in it."
+  choice=$(osascript -e "display alert \"tiktokeditor needs Chrome, Edge or Brave\" message \"None was found on this Mac. Install one, then double-click the starter again.\" as warning buttons {\"Close\", \"Get Chrome\"} default button \"Get Chrome\"" 2>/dev/null)
+  case "$choice" in *"Get Chrome"*) open "https://www.google.com/chrome/" ;; esac
 }
 
 if running; then

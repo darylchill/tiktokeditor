@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../project/notifier.dart';
 import 'notifier.dart';
+import 'widgets/drop_area.dart';
 import 'widgets/media_panel.dart';
 import 'widgets/panel.dart';
 import 'widgets/preview.dart';
@@ -26,48 +27,50 @@ class EditorScreen extends ConsumerWidget {
     // 20261224 - Text fields, scroll and zoom belong to one project.
     final key = ValueKey(number);
     return Scaffold(
-      body: Column(
-        children: [
-          TopBar(project),
-          const ProjectTabs(),
-          StyleBar(project, key: key),
-          StatusLine(project),
-          if (project.error case final error?)
-            ErrorBar(
-              error,
-              () => ref.read(projectProvider(number).notifier).setError(null),
-            ),
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.all(6),
-              child: LayoutBuilder(
-                builder: (context, box) => Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    SizedBox(
-                      width: (box.maxWidth * 0.22).clamp(170, 260),
-                      child: Panel(MediaPanel(project)),
-                    ),
-                    const SizedBox(width: 6),
-                    Expanded(child: Panel(Preview(project))),
-                    const SizedBox(width: 6),
-                    SizedBox(
-                      width: (box.maxWidth * 0.28).clamp(210, 340),
-                      child: Panel(ScriptPanel(project, key: key)),
-                    ),
-                  ],
+      body: DropArea(
+        child: Column(
+          children: [
+            TopBar(project),
+            const ProjectTabs(),
+            StyleBar(project, key: key),
+            StatusLine(project),
+            if (project.error case final error?)
+              ErrorBar(
+                error,
+                () => ref.read(projectProvider(number).notifier).setError(null),
+              ),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.all(6),
+                child: LayoutBuilder(
+                  builder: (context, box) => Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      SizedBox(
+                        width: (box.maxWidth * 0.22).clamp(170, 260),
+                        child: Panel(MediaPanel(project)),
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(child: Panel(Preview(project))),
+                      const SizedBox(width: 6),
+                      SizedBox(
+                        width: (box.maxWidth * 0.28).clamp(210, 340),
+                        child: Panel(ScriptPanel(project, key: key)),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
-          ),
-          SizedBox(
-            height: 236,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(6, 0, 6, 6),
-              child: Panel(Timeline(project, key: key)),
+            SizedBox(
+              height: 236,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(6, 0, 6, 6),
+                child: Panel(Timeline(project, key: key)),
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

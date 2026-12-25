@@ -5,10 +5,12 @@ import 'app.dart';
 import 'features/editor/notifier.dart';
 import 'services/api.dart';
 import 'services/browser/api.dart';
+import 'services/browser/file_drop.dart';
 import 'services/browser/leave_warning.dart';
 import 'services/browser/media_picker.dart';
 import 'services/browser/player.dart';
 import 'services/browser/video_exporter.dart';
+import 'services/file_drop.dart';
 import 'services/media_picker.dart';
 import 'services/player.dart';
 import 'services/video_exporter.dart';
@@ -19,6 +21,7 @@ void main() {
   final container = ProviderContainer(
     overrides: [
       apiProvider.overrideWithValue(callServer),
+      fileDropProvider.overrideWithValue(BrowserFileDrop()),
       mediaPickerProvider.overrideWithValue(BrowserMediaPicker()),
       playerProvider.overrideWithValue(BrowserPlayer()),
       videoExporterProvider.overrideWithValue(BrowserVideoExporter()),

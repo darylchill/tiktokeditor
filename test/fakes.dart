@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:tiktokeditor/config/video_styles.dart';
 import 'package:tiktokeditor/features/project/models/edit.dart';
 import 'package:tiktokeditor/features/project/models/media_item.dart';
+import 'package:tiktokeditor/services/file_drop.dart';
 import 'package:tiktokeditor/services/media_picker.dart';
 import 'package:tiktokeditor/services/player.dart';
 import 'package:tiktokeditor/services/video_exporter.dart';
@@ -39,6 +40,16 @@ class FakePicker implements MediaPicker {
     required bool asVoice,
     required void Function(List<MediaLoader>) onPicked,
   }) => pick = onPicked;
+}
+
+/// 20261225 - Lets a test hold and drop files.
+class FakeFileDrop implements FileDrop {
+  void Function(DroppedFiles)? drop;
+
+  @override
+  final ValueNotifier<bool> hovering = ValueNotifier(false);
+  @override
+  set onDrop(void Function(DroppedFiles)? listener) => drop = listener;
 }
 
 /// 20261224 - Pretends to export, and can wait, fail or be cancelled.

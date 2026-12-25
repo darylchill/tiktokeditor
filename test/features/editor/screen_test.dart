@@ -14,6 +14,7 @@ import 'package:tiktokeditor/features/editor/widgets/timeline_blocks.dart';
 import 'package:tiktokeditor/features/project/models/media_item.dart';
 import 'package:tiktokeditor/features/project/notifier.dart';
 import 'package:tiktokeditor/services/api.dart';
+import 'package:tiktokeditor/services/file_drop.dart';
 import 'package:tiktokeditor/services/media_picker.dart';
 import 'package:tiktokeditor/services/player.dart';
 import 'package:tiktokeditor/services/video_exporter.dart';
@@ -32,6 +33,7 @@ final _script = find.descendant(
 void main() {
   late ProviderContainer container;
   late FakePicker picker;
+  late FakeFileDrop files;
   late FakeExporter exporter;
 
   late Map<String, dynamic> suggestion;
@@ -70,12 +72,14 @@ void main() {
       ..devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     picker = FakePicker();
+    files = FakeFileDrop();
     exporter = FakeExporter();
     container = ProviderContainer(
       overrides: [
         apiProvider.overrideWithValue(api),
         playerProvider.overrideWithValue(FakePlayer()),
         mediaPickerProvider.overrideWithValue(picker),
+        fileDropProvider.overrideWithValue(files),
         videoExporterProvider.overrideWithValue(exporter),
       ],
     );
@@ -264,6 +268,26 @@ void main() {
       expect(clips(), [<String>[]]);
       await tester.tap(find.text('One video from all'));
       await tester.pumpAndSettle();
+      expect(clips(), [
+        ['a', 'b'],
+      ]);
+    });
+
+    testWidgets('can be dropped, and ask the same question', (tester) async {
+      await open(tester);
+      files.hovering.value = true;
+      await tester.pump();
+      expect(find.text('Drop to add'), findsOneWidget);
+      files.hovering.value = false;
+      files.drop!(DroppedFiles(clips: [clip('a'), clip('b')]));
+      await tester.pumpAndSettle();
+      expect(find.text('Drop to add'), findsNothing);
+      // A second drop must not stack another question on the first.
+      files.drop!(DroppedFiles(clips: [clip('c'), clip('d')]));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('One video from all'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsNothing);
       expect(clips(), [
         ['a', 'b'],
       ]);
