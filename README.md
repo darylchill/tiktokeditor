@@ -1,9 +1,17 @@
+<p align="center">
+  <img src="web/icons/Icon-512.png" alt="tiktokeditor icon" width="140">
+</p>
+
 # tiktokeditor
 
 An AI video editor for TikToks. Say what video you want, load your clips and a script, press **Start**, and the AI
 picks the shots, title and captions. You adjust the result and export a vertical MP4.
 
 It runs on your Mac and opens in the browser. Version 0.2.1; see the [changelog](CHANGELOG.md).
+
+<p align="center">
+  <img src="docs/images/editor.jpg" alt="The editor with a finished edit of a coffee mug video: clips on the left, preview in the middle, script and warnings on the right, timeline below" width="900">
+</p>
 
 ## Start
 
