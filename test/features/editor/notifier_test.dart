@@ -435,6 +435,22 @@ void main() {
       expect(shown().edit.voice, isNull);
     });
 
+    test('say so when the project got busy during the question', () async {
+      await w.addDropped(
+        DroppedFiles(
+          clips: [file('a.mp4'), file('b.mp4')],
+          voices: [file('v.mp3')],
+        ),
+        (count) async {
+          edit(1).setBusy('Editing');
+          return false;
+        },
+      );
+      expect(clips(1), isEmpty);
+      expect(shown().edit.voice, isNull);
+      expect(shown().error, contains('busy'));
+    });
+
     test('are refused with a reason while the project is busy', () async {
       edit(1).setBusy('Editing');
       await w.addDropped(DroppedFiles(clips: [file('a.mp4')]), neverAsked);

@@ -138,7 +138,7 @@ class EditorNotifier extends Notifier<EditorState> {
       );
 
   /// 20261225 - Adds clips after asking about several. Returns the project that
-  /// got the first one, or null when the person changed their mind.
+  /// got the first one, or null when none did.
   Future<({int number, bool split})?> _addClips(
     List<MediaLoader> loaders,
     Future<bool?> Function(int count) askSplit,
@@ -152,11 +152,22 @@ class EditorNotifier extends Notifier<EditorState> {
       number = state.current;
       await adding;
     } else {
+      // A queue may have started on it while the question was open.
+      if (_saysBusy(number)) return null;
       await ref
           .read(projectProvider(number).notifier)
           .addMedia(loaders, asVoice: false);
     }
     return (number: number, split: split);
+  }
+
+  /// 20261225 - True, with a note on screen, when a project can't take files.
+  bool _saysBusy(int number) {
+    if (_project(number).busy == null) return false;
+    ref
+        .read(projectProvider(number).notifier)
+        .setError('This project is busy. Add the files again when it is done.');
+    return true;
   }
 
   /// 20261224 - Lets the person add a voiceover to the project on screen.
@@ -186,13 +197,7 @@ class EditorNotifier extends Notifier<EditorState> {
     Future<bool?> Function(int count) askSplit,
   ) async {
     var number = state.current;
-    if (_project(number).busy != null) {
-      return ref
-          .read(projectProvider(number).notifier)
-          .setError(
-            'This project is busy. Drop the files again when it is done.',
-          );
-    }
+    if (_saysBusy(number)) return;
     var split = false;
     if (files.clips.isNotEmpty) {
       final added = await _addClips(files.clips, askSplit);
