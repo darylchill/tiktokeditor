@@ -2,12 +2,12 @@ import 'dart:js_interop';
 
 import 'package:web/web.dart' as web;
 
-/// Asks before a reload or closed tab throws away unsaved projects.
-void warnBeforeLeaving(bool Function() hasWork) {
+/// Asks before a reload or closed tab loses work that is not saved.
+void warnBeforeLeaving(bool Function() wouldLoseWork) {
   web.window.addEventListener(
     'beforeunload',
     ((web.Event event) {
-      if (hasWork()) event.preventDefault();
+      if (wouldLoseWork()) event.preventDefault();
     }).toJS,
   );
 }

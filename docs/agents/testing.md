@@ -15,6 +15,7 @@ The server tests need `python3`, because they run the real claim checker.
 | `test/features/project/timing_test.dart` | Fitting shots, captions and sound |
 | `test/features/project/notifier_test.dart` | Actions on one project |
 | `test/features/editor/notifier_test.dart` | Tabs, queues and export |
+| `test/features/editor/saving_test.dart` | Saving projects and bringing them back |
 | `test/features/editor/screen_test.dart` | The screen, from an empty project to an export |
 | `test/server/server_test.dart` | Requests, safety checks, saving, the prompt and the version |
 | `test/server/styles_test.dart` | Suggesting, learning, saving and finding styles |
@@ -38,7 +39,9 @@ The server tests need `python3`, because they run the real claim checker.
 2. Load a real clip, press Start, play the preview and export.
 3. Check the exported file: length, 1080 x 1920, sound, and that text and cuts match the preview. On a Mac,
    `avmediainfo <file>` shows the first three.
-4. Look for errors in the browser console.
+4. After changing how projects are saved: reload, and close and reopen the browser. The tabs, preview and export must
+   be as before.
+5. Look for errors in the browser console.
 
 Suggest style and Start send still frames and the script to the chosen AI and uses the user's plan. Use their footage only when they
 gave it for this.
