@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Projects are saved as you work. After a reload or a closed page, every tab comes back with its clips, voiceover,
+  script, edit and undo steps
+- When the browser's storage is full, or a file cannot be brought back, the app says which files
+- The browser asks before leaving only when something would be lost: changes not saved yet, or an AI edit or export
+  under way
+- With the app open in two windows, the second says that its work is not saved
+
 ## 0.2.2 (2026-12-25)
 
 - Drag clips and a voiceover from Finder and drop them anywhere on the page. Before, dropping a file could open it in

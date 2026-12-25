@@ -31,8 +31,8 @@ Before the first plan, `POST /api/suggest` picks the style, unless the person ch
 | `lib/config/` | Style list, label colors, theme and version |
 | `lib/features/ai/` | The AI choice, shared by all projects |
 | `lib/features/styles/` | The styles that can be chosen, with the learned ones |
-| `lib/features/project/` | One project: its edit and actions |
-| `lib/features/editor/` | The screen, project tabs, queues and export |
+| `lib/features/project/` | One project: its edit, its actions and how it is saved as JSON |
+| `lib/features/editor/` | The screen, project tabs, queues, export, and saving (`saving.dart`) |
 | `lib/services/` | Interfaces for what features need from outside |
 | `lib/services/browser/`, `web/media.js` | The real versions, which only run in a browser |
 | `lib/server/` | Local server and AI connections. No Flutter imports |
@@ -57,6 +57,8 @@ Before the first plan, `POST /api/suggest` picks the style, unless the person ch
 - After an `await`, change state only through `_update`, because the project may have been closed meanwhile.
 - Change the edit through `_change`, which also clears the "saved" note. For changes to shots, call `beginEdit`
   first so Undo works.
+- `savingProvider` saves every open project after a change. A new field in `ProjectState` that should survive a reload
+  also goes in `saved_project.dart`, with a fallback for projects saved without it.
 - The playing position stays in the player, not in Riverpod, because it changes on every frame.
 
 ## Server

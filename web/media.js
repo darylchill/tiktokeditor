@@ -25,6 +25,13 @@ async function decodeAudio(file) {
   return context.decodeAudioData(await file.arrayBuffer());
 }
 
+// The sound of a clip measured on an earlier visit, or null when it has none. Fails only
+// when the file itself is unreadable, which a small piece shows whatever its size.
+async function readSound(file) {
+  await file.slice(0, 1).arrayBuffer();
+  try { return await decodeAudio(file); } catch { return null; }
+}
+
 async function inspectVoice(file) {
   let audio;
   try {
@@ -264,4 +271,6 @@ async function exportMp4({ segments, audio, duration, overlay, progress }) {
   }
 }
 
-window.editorMedia = { inspectClip, inspectVoice, keepAudio, speedAudio, scheduleAudio, exportMp4 };
+window.editorMedia = {
+  inspectClip, inspectVoice, readSound, keepAudio, speedAudio, scheduleAudio, exportMp4,
+};

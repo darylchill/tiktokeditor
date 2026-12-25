@@ -32,6 +32,13 @@ fitted in Dart -> timeline -> canvas preview -> Mediabunny MP4.
 - Exports are saved by the local server in `~/Movies/tiktokeditor/<style>`, for known styles only. If saving fails,
   the browser downloads the video instead.
 - Claim warnings come from the style's `check_claims.py`.
+- Open projects are saved in the browser's own database (IndexedDB), half a second after a change, and come back on
+  the next visit. The local server was the other choice, but it would have to take in every full video. Media is
+  stored apart from the text, so typing never writes a video again. The decoded sound cannot be stored, so it is read
+  again. API keys are not part of a project, so they are never saved.
+- One window owns the saved projects, through a browser lock. Two would overwrite each other's.
+- A file that does not fit is named, and the rest is still saved. A file that cannot be read later is removed with its
+  shots, and named too.
 - Videos stay in the browser. Still frames, the request and the script go to the chosen AI.
 - The AI sees up to 48 frames per clip and says which spoken line each shot illustrates. The app does
   the timing: lines are matched to the pauses in the voice all together, and cuts land where lines start.
@@ -57,4 +64,5 @@ fitted in Dart -> timeline -> canvas preview -> Mediabunny MP4.
 the small interfaces in `lib/services`, which `main.dart` connects, so tests run without a browser. The
 playing position stays in the player, not in Riverpod, because it changes on every frame.
 
-**Limits in v1.** Caption timing is estimated from voice loudness. No AI voice, music, effects, saved projects or TikTok posting.
+**Limits in v1.** Caption timing is estimated from voice loudness. No AI voice, music, effects or TikTok posting.
+Saved projects stay in one browser.

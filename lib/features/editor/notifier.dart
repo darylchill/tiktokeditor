@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../services/file_drop.dart';
@@ -34,11 +36,35 @@ class EditorNotifier extends Notifier<EditorState> {
 
   /// 20261224 - Creates a project, keeps it alive and returns its number.
   int _open() {
-    final number = ++_opened;
+    _hold(++_opened);
+    return _opened;
+  }
+
+  /// 20261225 - Keeps a project alive, and on screen when it is the current one.
+  void _hold(int number) {
     _held[number] = ref.listen(projectProvider(number), (_, _) {
       if (number == state.current) _showCurrent();
     });
-    return number;
+  }
+
+  /// 20261225 - Opens the [saved] projects of an earlier visit in place of the
+  /// empty one. They keep their numbers, which can be part of a file name.
+  void restore(List<ProjectState> saved, int? current) {
+    final numbers = [for (final p in saved) p.number];
+    final empty = {...state.projects}.difference(numbers.toSet());
+    for (final p in saved) {
+      if (!_held.containsKey(p.number)) _hold(p.number);
+      ref.read(projectProvider(p.number).notifier).restore(p);
+    }
+    _opened = numbers.fold(0, max);
+    state = state.copyWith(
+      projects: numbers,
+      current: numbers.contains(current) ? current : numbers.first,
+    );
+    _showCurrent();
+    for (final number in empty) {
+      _held.remove(number)?.close();
+    }
   }
 
   /// 20261224 - Reads a project as it is right now.

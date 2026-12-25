@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../project/notifier.dart';
 import 'notifier.dart';
+import 'saving.dart';
 import 'widgets/drop_area.dart';
 import 'widgets/media_panel.dart';
 import 'widgets/panel.dart';
@@ -22,6 +23,18 @@ class EditorScreen extends ConsumerWidget {
   /// 20261224 - Passes the current project down to every panel.
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final saving = ref.watch(savingProvider);
+    if (saving.restoring case final what?) {
+      return Scaffold(
+        body: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 16,
+            children: [const CircularProgressIndicator(), Text(what)],
+          ),
+        ),
+      );
+    }
     final number = ref.watch(editorProvider.select((e) => e.current));
     final project = ref.watch(projectProvider(number));
     // 20261224 - Text fields, scroll and zoom belong to one project.
@@ -34,6 +47,8 @@ class EditorScreen extends ConsumerWidget {
             const ProjectTabs(),
             StyleBar(project, key: key),
             StatusLine(project),
+            if (saving.problem case final problem?)
+              ErrorBar(problem, ref.read(savingProvider.notifier).dismiss),
             if (project.error case final error?)
               ErrorBar(
                 error,
