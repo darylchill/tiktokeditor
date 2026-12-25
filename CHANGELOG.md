@@ -1,26 +1,47 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 (2026-12-25)
 
-- Double-click **Start tiktokeditor.command** to start the app and open it in the browser. Starts without changes
-  skip the build
-- A prompt replaces the Skills menu: say what you want, and the AI suggests a style and says why. You can change it
-- Add example videos to copy their editing. If no style fits, the AI drafts a new one for you to review and save
-- Project tabs: each has its own clips, voiceover, script, skill, edit and undo. The AI choice is shared
+An AI assistant chooses how to edit, and you can work on several videos at once.
+
+**AI assistant**
+- Say what video you want. The assistant chooses a style and says why, and you can change it. This replaces the
+  Skills menu
+- Add up to five example videos to copy their editing. If no style fits, the AI drafts a new one for you to review
+  and save
+- When the AI finds no usable shots, the error now says why
+
+**Several videos at once**
+- Project tabs: each has its own clips, voiceover, script, style, edit and undo. The AI choice is shared
 - Choosing several clips at once asks if they are for one video or need a project each
-- New skill `color-exchange`, for color exchange gift videos. Each color's name shows in that color and stays
-  with its shots when you trim, split or move them
-- Each shot can play at 1x, 1.5x or 2x. Its sound speeds up too, at the normal pitch
-- New Claude Code skill `publish-video` checks a finished video, writes the captions and posts it after your approval
 - **Start all** edits every ready project, four at a time (one with Ollama). A failed one does not stop the rest
 - **Export all** exports every finished edit, and skips any with a blocked claim or an outdated cut
-- The browser asks before a reload or closed page throws work away
-- When the AI finds no usable shots, the error now says why
-- A video with no brand or product in its title is saved under its project, such as `project-4.mp4`
-- The editing skills now live in the project, in `skills/`
-- Code reorganised by feature with Riverpod. Nothing changes on screen
 
-Known limit: projects are still not saved, so a reload you confirm loses them all.
+**Editing**
+- New style `color-exchange`, for color exchange gift videos. Each color's name shows in that color and stays
+  with its shots when you trim, split or move them
+- Each shot can play at 1x, 1.5x or 2x. Its sound speeds up too, at the normal pitch
+
+**Starting and saving**
+- Double-click **Start tiktokeditor.command** to start the app and open it in the browser
+- The browser asks before a reload or closed page throws work away
+- A video with no brand or product in its title is saved under its project, such as `project-4.mp4`
+
+**Project**
+- Now open source, under the MIT license
+- New Claude Code skill `publish-video` checks a finished video, writes the captions and posts it after your
+  approval. It is in the source, not in the release
+- The styles now live in `skills/`, and the code is organised by feature with Riverpod
+- `./start.sh` skips the build when nothing changed
+- New README, and guides for AI agents
+
+Tested: suggesting a style, editing and exporting with Claude. Not tested yet: suggesting and learning styles with
+Codex, Gemini or Ollama, and a real upload with `publish-video`.
+
+Known limits:
+
+- Projects are still not saved, so a reload you confirm loses them all
+- The AI sees still frames only, so check the pace of a style it learned
 
 ## 0.1.0 (2026-12-24)
 
