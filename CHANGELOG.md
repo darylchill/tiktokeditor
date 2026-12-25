@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- When a project becomes busy while you are asked what several clips are for, it now says the files were not added.
+  Before, they were left out without a word
+
 ## 0.2.2 (2026-12-25)
 
 - Drag clips and a voiceover from Finder and drop them anywhere on the page. Before, dropping a file could open it in
