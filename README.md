@@ -1,6 +1,6 @@
 # tiktokeditor
 
-An AI video editor for TikToks in your own styles. Load your clips and a script, press **Start**, and the AI
+An AI video editor for TikToks. Say what video you want, load your clips and a script, press **Start**, and the AI
 picks the shots, title and captions. You adjust the result and export a vertical MP4.
 
 It runs on your Mac and opens in the browser. Version 0.1.0; see the [changelog](CHANGELOG.md).
@@ -23,8 +23,8 @@ From a terminal, `./start.sh` does the same without opening the browser. The add
 1. Choose an AI and say what video you want, such as "color exchange gifts". You can also add up to five example
    videos to copy the editing from.
 2. Add your clips, and a voiceover if you have one. Without one, the clips keep their own sound.
-3. Paste the script and press **Start**. The AI suggests a style, says why, and edits in it. **Suggest style** shows
-   the suggestion first, and **Change** lets you choose another. A style you choose is never replaced by Start.
+3. Paste the script and press **Start**. The assistant chooses how to edit and says why. To see its choice first,
+   press **Suggest style**; to pick another, press **Change**.
 4. Adjust: trim, split, move, delete or speed up shots (1x, 1.5x, 2x), and edit the title and captions.
 5. Check any flagged claims, then **Export**.
 
@@ -34,21 +34,18 @@ with Ollama). **Export all** saves the finished ones and skips any that need you
 
 > **Projects are not saved.** Reloading or closing the page loses them, so export first.
 
-## Styles
+## The AI assistant
 
-| Style | For |
-|---|---|
-| `swelas` | Fast product demos, with cuts timed to the voice |
-| `lucky7bodega` | One continuous take with a small title |
-| `product-video` | Both merged. Adapts to your script and clips, and keeps text clear of each platform's buttons |
-| `color-exchange` | Color exchange gifts. Write one label per line, such as `Something yellow`; each shows in its own color |
+There is no style to pick first. The assistant reads your request, script and still frames from your clips, chooses
+how to edit, and tells you why.
 
-Each style is a folder in `skills/`. Changing it changes how the app edits.
+- **Say what you want** in your own words, such as "fast product demo" or "color exchange gifts".
+- **Show it an example:** add videos as files (links do not work), and it follows how they are edited.
+- **Teach it something new:** if nothing it knows fits your examples, it drafts a new way of editing. You check it,
+  name it and press **Save style**, and it can suggest that from then on. It sees still frames only, so check the pace.
+- **Color exchange videos:** write one label per line, such as `Something yellow`. Each shows in its own color.
 
-**Teach it a new style:** add example videos as files (links do not work). If no style fits them, the AI drafts a
-new one. To ask for one yourself, use **Change > Learn a new one from the examples**. Check the draft, name it and
-press **Save style**; it can be suggested from then on. The AI sees still frames only, so check the pace. Every
-learned style uses the claim checker and content rules of `product-video`.
+What it learns never loosens the safety rules: the claim checker and content rules always apply.
 
 ## Choosing an AI
 
