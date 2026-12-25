@@ -7,6 +7,7 @@ class AiOption {
       ready = json['ready'] == true,
       needsKey = json['needsKey'] == true,
       note = '${json['note'] ?? ''}',
+      signIn = json['signIn'] as String?,
       models = [for (final m in json['models'] as List? ?? []) '$m'];
 
   final String id;
@@ -16,5 +17,8 @@ class AiOption {
 
   /// Why it is not ready, in words for the person.
   final String note;
+
+  /// The Terminal command that signs in, when that is all that is missing.
+  final String? signIn;
   final List<String> models;
 }

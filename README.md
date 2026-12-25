@@ -67,6 +67,9 @@ What it learns never loosens the safety rules: the claim checker and content rul
 
 ## Choosing an AI
 
+You need one of these. If neither Claude nor Codex is ready, the app shows the commands that install one and sign in.
+Press **Check again** there when Terminal has finished; the app does not need a restart.
+
 | AI | What it needs |
 |---|---|
 | Claude | Claude Code installed and signed in |

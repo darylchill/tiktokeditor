@@ -15,6 +15,7 @@ class AiNotifier extends Notifier<AiState> {
 
   /// 20261224 - Asks the server which AIs are ready. A failure is thrown and
   /// keeps the earlier list, so the caller can show it without losing the choice.
+  /// An AI that still needs a key or a model is never chosen for the person.
   Future<void> load() async {
     final reply = await ref.read(apiProvider)('/api/providers') as List;
     if (!ref.mounted) return;
@@ -26,7 +27,10 @@ class AiNotifier extends Notifier<AiState> {
     state = next.option?.ready == true
         ? next
         : next.copyWith(
-            optionId: next.options.where((o) => o.ready).firstOrNull?.id,
+            optionId: next.options
+                .where((o) => o.ready && !o.needsKey && o.models.isEmpty)
+                .firstOrNull
+                ?.id,
           );
   }
 

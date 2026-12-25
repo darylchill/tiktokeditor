@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- A new project shows the steps to a first video and ticks them off: get an AI, add clips, add a script, Start, Export
+- Without Claude or Codex, the app shows how to install one and sign in, with commands to copy. Before, it switched to
+  Gemini and asked for a key
+- It notices when Claude or Codex is installed but not signed in, and finds one installed while the app is open
+- When a project becomes busy while you are asked what several clips are for, it now says the files were not added.
+  Before, they were left out without a word
 - Projects are saved as you work. After a reload or a closed page, every tab comes back with its clips, voiceover,
   script, edit and undo steps
 - When the browser's storage is full, or a file cannot be brought back, the app says which files
