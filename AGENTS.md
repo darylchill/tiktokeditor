@@ -53,7 +53,8 @@ flutter test
 
 ## Easy to get wrong
 
-- **Projects live only in the open page.** Never reload or close a tab the user is working in.
+- **Projects are saved in the user's browser**, per address. Never clear its data, and never reload or close a tab
+  the user is working in: that cuts off an AI edit or export.
 - **The running app serves `build/web`.** Building again changes what the user gets on their next reload. To try
   a change separately, build to another folder and port, as in [testing.md](docs/agents/testing.md).
 - **Style changes in `skills/` apply on the next Start**, with no rebuild. Dart and `web/` changes need one.

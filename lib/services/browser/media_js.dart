@@ -52,6 +52,7 @@ extension type ExportJob._(JSObject _) implements JSObject {
 extension type EditorMedia(JSObject _) implements JSObject {
   external JSPromise<Inspected> inspectClip(web.File file);
   external JSPromise<Inspected> inspectVoice(web.File file);
+  external JSPromise<web.AudioBuffer?> readSound(web.File file);
   external Inspected keepAudio(
     web.AudioBuffer audio,
     JSArray<JSNumber> starts,

@@ -7,6 +7,7 @@ import 'package:tiktokeditor/features/project/models/media_item.dart';
 import 'package:tiktokeditor/services/file_drop.dart';
 import 'package:tiktokeditor/services/media_picker.dart';
 import 'package:tiktokeditor/services/player.dart';
+import 'package:tiktokeditor/services/project_storage.dart';
 import 'package:tiktokeditor/services/video_exporter.dart';
 
 /// 20261224 - Records what the player was asked to show.
@@ -75,5 +76,56 @@ class FakeExporter implements VideoExporter {
     exported.add(edit);
     names.add(name);
     return 'x.mp4';
+  }
+}
+
+/// 20261225 - Keeps projects in memory, and can be full, broken or slow. Give
+/// the same one to a second container to act out a reload.
+class FakeStorage implements ProjectStorage {
+  String? text;
+  final media = <int, MediaItem>{};
+  final reads = <(int, bool)>[];
+  int textWrites = 0;
+  int _lastId = 0;
+
+  /// Names of files that do not fit.
+  final tooBig = <String>{};
+  Object? openFailure;
+  Object? writeFailure;
+  Completer<void>? hold;
+
+  @override
+  Future<String?> open() async {
+    if (openFailure != null) throw openFailure!;
+    return text;
+  }
+
+  @override
+  Future<void> writeProjects(String value) async {
+    if (writeFailure != null) throw writeFailure!;
+    text = value;
+    textWrites++;
+  }
+
+  @override
+  Future<int> addMedia(MediaItem item) async {
+    await hold?.future;
+    if (tooBig.contains(item.name)) throw StorageFullException();
+    media[++_lastId] = item;
+    return _lastId;
+  }
+
+  @override
+  Future<MediaItem> readMedia(int id, {required bool asVoice}) async {
+    await hold?.future;
+    reads.add((id, asVoice));
+    return media[id] ?? (throw 'gone');
+  }
+
+  @override
+  Future<bool> keepOnlyMedia(Set<int> ids) async {
+    final before = media.length;
+    media.removeWhere((id, _) => !ids.contains(id));
+    return media.length < before;
   }
 }

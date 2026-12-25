@@ -51,6 +51,13 @@ class ProjectNotifier extends Notifier<ProjectState> {
   void _change(Edit edit) =>
       state = state.copyWith(edit: edit, saved: () => null);
 
+  /// 20261225 - Continues a project from an earlier visit. Its text is checked
+  /// again, because the rules may have changed since.
+  void restore(ProjectState saved) {
+    state = saved;
+    if (saved.hasWork) unawaited(checkRules());
+  }
+
   /// 20261225 - Takes over a style chosen by hand from the project it was opened
   /// from. A suggested one belongs to that project's own clips.
   void inheritStyle(ProjectState from) {

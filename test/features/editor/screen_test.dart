@@ -9,6 +9,7 @@ import 'package:tiktokeditor/app.dart';
 import 'package:tiktokeditor/config/theme.dart';
 import 'package:tiktokeditor/config/video_styles.dart';
 import 'package:tiktokeditor/features/editor/notifier.dart';
+import 'package:tiktokeditor/features/editor/saving.dart';
 import 'package:tiktokeditor/features/editor/widgets/script_panel.dart';
 import 'package:tiktokeditor/features/editor/widgets/timeline_blocks.dart';
 import 'package:tiktokeditor/features/project/models/media_item.dart';
@@ -17,6 +18,7 @@ import 'package:tiktokeditor/services/api.dart';
 import 'package:tiktokeditor/services/file_drop.dart';
 import 'package:tiktokeditor/services/media_picker.dart';
 import 'package:tiktokeditor/services/player.dart';
+import 'package:tiktokeditor/services/project_storage.dart';
 import 'package:tiktokeditor/services/video_exporter.dart';
 
 import '../../fakes.dart';
@@ -35,6 +37,7 @@ void main() {
   late FakePicker picker;
   late FakeFileDrop files;
   late FakeExporter exporter;
+  late FakeStorage storage;
 
   late Map<String, dynamic> suggestion;
   setUp(
@@ -74,6 +77,7 @@ void main() {
     picker = FakePicker();
     files = FakeFileDrop();
     exporter = FakeExporter();
+    storage = FakeStorage();
     container = ProviderContainer(
       overrides: [
         apiProvider.overrideWithValue(api),
@@ -81,6 +85,7 @@ void main() {
         mediaPickerProvider.overrideWithValue(picker),
         fileDropProvider.overrideWithValue(files),
         videoExporterProvider.overrideWithValue(exporter),
+        projectStorageProvider.overrideWithValue(storage),
       ],
     );
     addTearDown(container.dispose);
@@ -412,6 +417,32 @@ void main() {
       ),
       findsOneWidget,
     );
+  });
+
+  testWidgets('waits for saved projects, and says what was lost', (
+    tester,
+  ) async {
+    await open(tester);
+    storage
+      ..text =
+          '{"current":4,"projects":[{"number":4,"script":"Kept",'
+          '"voice":{"id":9,"name":"voice.mp3"}}]}'
+      ..hold = Completer();
+    final done = container.read(savingProvider.notifier).restore();
+    await tester.pump();
+    await tester.pump();
+    expect(find.textContaining('voice.mp3'), findsOneWidget);
+    expect(find.text('Add clips'), findsNothing);
+    storage.hold!.complete();
+    await done;
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Project 4'), findsOneWidget);
+    expect(find.widgetWithText(TextField, 'Kept'), findsOneWidget);
+    expect(find.textContaining('voice.mp3'), findsOneWidget);
+    await tester.tap(find.byTooltip('Dismiss'));
+    await tester.pump();
+    expect(find.textContaining('voice.mp3'), findsNothing);
+    await tester.pump(const Duration(seconds: 1));
   });
 
   testWidgets('an error can be dismissed', (tester) async {

@@ -43,7 +43,14 @@ From a terminal, `./start.sh` does the same without opening the browser. The add
 whether they make one video or need a tab each. **Start all** edits every ready project, four at a time (one
 with Ollama). **Export all** saves the finished ones and skips any that need your check.
 
-> **Projects are not saved.** Reloading or closing the page loses them, so export first.
+**Projects are saved as you work.** Reload or close the page, and your tabs come back with their clips, script and
+edit. They are kept by this browser on this Mac:
+
+- Each project keeps a copy of its clips, so moving the originals does no harm. Close exported projects to free the
+  space. If it runs out, the app names the files it could not save.
+- Use one window. A second one says that its work is not saved.
+- Clearing the browser's data for the app deletes them, and another browser or `PORT` does not show them.
+- An AI edit or export cut off by a reload has to be started again. The browser asks before that happens.
 
 ## The AI assistant
 
