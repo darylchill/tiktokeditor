@@ -200,4 +200,40 @@ void main() {
     expect(splitInTwo('DHA WITH BLUEBERRY'), ['DHA WITH', 'BLUEBERRY']);
     expect(splitInTwo('SOAP'), ['SOAP']);
   });
+
+  test('a label stays up for every shot of its line, and no other', () {
+    const shots = [
+      Segment(media: 0, start: 0, end: 2),
+      Segment(media: 0, start: 5, end: 8, line: 1),
+      Segment(media: 1, start: 0, end: 1, line: 1),
+      Segment(media: 0, start: 9, end: 13, line: 2),
+      Segment(media: 0, start: 20, end: 21, line: 9),
+    ];
+    final labels = shotLabels(['Something yellow', 'Blue'], shots);
+    expect(
+      [
+        for (final l in labels)
+          (l.words.map((w) => w.text).join(' '), l.start, l.end),
+      ],
+      [('Something yellow', 2, 6), ('Blue', 6, 10)],
+    );
+  });
+
+  test('a faster shot is shorter and reads its clip faster', () {
+    const shots = [
+      Segment(media: 0, start: 1, end: 5, speed: 2, line: 1),
+      Segment(media: 0, start: 0, end: 1, line: 2),
+    ];
+    expect(shots.first.length, 2);
+    expect(shots.first.sourceAt(1), 3);
+    expect(shots.first.copyWith(end: 4).speed, 2);
+    expect(totalLength(shots), 3);
+    expect(shotAt(shots, 2.5), (1, 2.0));
+    expect(shotLabels(['White', 'Blue'], shots).first.end, 2);
+    // Second by second loudness: 1 at 1s, 2 at 2s and so on.
+    final heard = timelineLoudness(shots, [
+      [0, 1, 2, 3, 4, 5],
+    ], 1);
+    expect(heard, [1, 3, 0]);
+  });
 }

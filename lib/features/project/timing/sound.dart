@@ -63,7 +63,7 @@ List<double> timelineLoudness(
       final (index, begins) = shotAt(segments, i * step);
       final shot = segments[index];
       final source = sources[shot.media];
-      final at = (shot.start + i * step - begins) ~/ step;
+      final at = shot.sourceAt(i * step - begins) ~/ step;
       return at < source.length ? source[at] : 0.0;
     }(),
 ];

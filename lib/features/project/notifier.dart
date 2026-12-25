@@ -6,6 +6,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../config/video_styles.dart';
 import '../../services/api.dart';
 import '../ai/notifier.dart';
+import '../ai/state.dart';
+import '../styles/notifier.dart';
 import 'models/edit.dart';
 import 'models/edit_plan.dart';
 import 'models/media_item.dart';
@@ -49,15 +51,70 @@ class ProjectNotifier extends Notifier<ProjectState> {
   void _change(Edit edit) =>
       state = state.copyWith(edit: edit, saved: () => null);
 
-  /// 20261224 - Takes the skill of the project it was opened from. There is no
-  /// text yet, so unlike [chooseStyle] nothing needs checking.
-  void inheritStyle(VideoStyle style) => state = state.copyWith(style: style);
+  /// 20261225 - Takes over a style chosen by hand from the project it was opened
+  /// from. A suggested one belongs to that project's own clips.
+  void inheritStyle(ProjectState from) {
+    if (from.styleSource != StyleSource.chosen) return;
+    state = state.copyWith(style: from.style, styleSource: StyleSource.chosen);
+  }
+
+  /// 20261225 - Takes over what was asked for, when one request covers several
+  /// videos.
+  void inheritRequest(ProjectState from) =>
+      state = state.copyWith(request: from.request, examples: from.examples);
 
   /// Text changes look at once. Shots stay as they are until the next Start.
   void chooseStyle(VideoStyle style) {
-    if (state.busy != null || style == state.style) return;
-    state = state.copyWith(style: style, saved: () => null);
-    unawaited(checkRules());
+    if (state.busy != null) return;
+    final same = style == state.style;
+    state = state.copyWith(
+      style: style,
+      styleSource: StyleSource.chosen,
+      styleReason: () => null,
+      draft: () => null,
+      saved: same ? null : () => null,
+    );
+    if (!same) unawaited(checkRules());
+  }
+
+  /// 20261225 - Stores what the person wants. A suggestion made for other words
+  /// no longer counts, but a style chosen by hand does.
+  void setRequest(String value) {
+    state = state.copyWith(request: value);
+    _forgetSuggestion();
+  }
+
+  /// 20261225 - Lets the next Start ask for a style again.
+  void _forgetSuggestion() {
+    if (state.styleSource != StyleSource.suggested && state.draft == null) {
+      return;
+    }
+    state = state.copyWith(
+      styleSource: StyleSource.none,
+      styleReason: () => null,
+      draft: () => null,
+    );
+  }
+
+  /// 20261225 - Adds videos to copy the editing from, up to [maxExamples].
+  Future<void> addExamples(List<MediaLoader> loaders) async {
+    if (loaders.isEmpty || state.busy != null) return;
+    final room = maxExamples - state.examples.length;
+    _forgetSuggestion();
+    await _load(
+      loaders.take(room).toList(),
+      (s, item) => s.copyWith(examples: [...s.examples, item]),
+      problem: loaders.length > room
+          ? 'Only $maxExamples example videos can be used, so the rest were '
+                'left out.'
+          : null,
+    );
+  }
+
+  /// 20261225 - Removes one example video.
+  void removeExample(int index) {
+    state = state.copyWith(examples: [...state.examples]..removeAt(index));
+    _forgetSuggestion();
   }
 
   /// Loads files one at a time and keeps the good ones if another fails.
@@ -66,7 +123,25 @@ class ProjectNotifier extends Notifier<ProjectState> {
     required bool asVoice,
   }) async {
     if (loaders.isEmpty || state.busy != null) return;
-    final failures = <String>[];
+    await _load(
+      loaders,
+      (s, item) => s.copyWith(
+        saved: () => null,
+        edit: asVoice
+            ? s.edit.copyWith(voice: () => item)
+            : s.edit.copyWith(clips: [...s.edit.clips, item]),
+      ),
+    );
+  }
+
+  /// 20261225 - Reads each file and lets [add] store it. Shows any that failed,
+  /// after the [problem] already known.
+  Future<void> _load(
+    List<MediaLoader> loaders,
+    ProjectState Function(ProjectState, MediaItem) add, {
+    String? problem,
+  }) async {
+    final failures = <String>[?problem];
     for (final (i, load) in loaders.indexed) {
       _update(
         (s) => s.copyWith(
@@ -78,13 +153,7 @@ class ProjectNotifier extends Notifier<ProjectState> {
       );
       try {
         final item = await load();
-        _update(
-          (s) => s.copyWith(
-            edit: asVoice
-                ? s.edit.copyWith(voice: () => item)
-                : s.edit.copyWith(clips: [...s.edit.clips, item]),
-          ),
-        );
+        _update((s) => add(s, item));
       } catch (e) {
         failures.add('$e');
       }
@@ -92,7 +161,6 @@ class ProjectNotifier extends Notifier<ProjectState> {
     _update(
       (s) => s.copyWith(
         busy: () => null,
-        saved: () => null,
         error: () => failures.isEmpty ? null : failures.join('\n'),
       ),
     );
@@ -110,11 +178,7 @@ class ProjectNotifier extends Notifier<ProjectState> {
         segments: [
           for (final s in edit.segments)
             if (s.media != index)
-              Segment(
-                media: s.media > index ? s.media - 1 : s.media,
-                start: s.start,
-                end: s.end,
-              ),
+              s.copyWith(media: s.media > index ? s.media - 1 : s.media),
         ],
       ),
     );
@@ -147,11 +211,104 @@ class ProjectNotifier extends Notifier<ProjectState> {
     _scheduleCheck();
   }
 
+  /// 20261225 - Asks the AI which style fits. With [learn] it writes a new one
+  /// from the examples, whatever fits.
+  Future<void> suggestStyle({bool learn = false}) async {
+    final ai = ref.read(aiProvider);
+    if (!state.canSuggest(ai) || !await _suggest(ai, learn: learn)) return;
+    _update((s) => s.copyWith(busy: () => null));
+    await checkRules();
+  }
+
+  /// 20261225 - Stores the AI's suggestion. Answers true with the project still
+  /// busy when there is a style to go on with, or false when it failed or wrote
+  /// a new style that needs a review first.
+  Future<bool> _suggest(AiState ai, {bool learn = false}) async {
+    state = state.copyWith(
+      busy: () => learn
+          ? '${ai.option!.label} is learning the style'
+          : '${ai.option!.label} is choosing a style',
+      error: () => null,
+    );
+    try {
+      final reply = await ref.read(apiProvider)('/api/suggest', {
+        'provider': ai.option!.id,
+        'model': ai.model,
+        'apiKey': ai.apiKey,
+        'request': state.request,
+        'script': state.script,
+        'clips': [for (final c in state.edit.clips) _described(c)],
+        'examples': [for (final e in state.examples) _described(e)],
+        'learn': learn,
+      }) as Map<String, dynamic>;
+      final draft = reply['draft'] as Map<String, dynamic>?;
+      if (!ref.mounted) return false;
+      final style = draft == null
+          ? await ref.read(stylesProvider.notifier).find('${reply['style']}')
+          : null;
+      _update(
+        (s) => s.copyWith(
+          style: style,
+          styleSource: draft == null ? StyleSource.suggested : StyleSource.none,
+          styleReason: () => '${reply['reason'] ?? ''}',
+          draft: () => draft,
+          busy: draft == null ? null : () => null,
+          saved: style == null || style == s.style ? null : () => null,
+        ),
+      );
+      return ref.mounted && draft == null;
+    } catch (e) {
+      _fail(e);
+      return false;
+    }
+  }
+
+  /// 20261225 - Saves the reviewed style and uses it. Returns what went wrong,
+  /// or null.
+  Future<String?> saveStyle(Map<String, dynamic> reviewed) async {
+    try {
+      final style = await ref.read(stylesProvider.notifier).save(reviewed);
+      if (ref.mounted) chooseStyle(style);
+      return null;
+    } on FormatException catch (e) {
+      return e.message;
+    } catch (e) {
+      return '$e'.replaceFirst('Exception: ', '');
+    }
+  }
+
+  /// 20261225 - Drops the new style and stays with the one before it, so Start
+  /// does not write the same one again.
+  void discardStyle() => chooseStyle(state.style);
+
+  /// 20261225 - What the AI is told about a video: still frames, never the file.
+  Map<String, Object> _described(MediaItem video) => {
+    'name': video.name,
+    'duration': video.duration,
+    'sheet': video.sheet,
+    'sound': [
+      for (final (a, b) in voicedRanges(video.loudness, loudnessStep))
+        '${a.toStringAsFixed(1)}-${b.toStringAsFixed(1)}',
+    ].join(', '),
+  };
+
+  /// 20261225 - Ends the work under way and shows why it failed.
+  void _fail(Object error) => _update(
+    (s) => s.copyWith(
+      error: () => '$error'.replaceFirst('Exception: ', ''),
+      busy: () => null,
+      saved: () => null,
+    ),
+  );
+
   /// 20261224 - Asks the AI for an edit and puts it on the timeline. A failure
-  /// keeps the current edit and is shown in the state.
+  /// keeps the current edit and is shown in the state. Without a style yet, the
+  /// AI is asked for one first.
   Future<void> start() async {
     final ai = ref.read(aiProvider);
     if (state.missing(ai) != null) return;
+    if (state.styleSource == StyleSource.none && !await _suggest(ai)) return;
+    if (!ref.mounted) return;
     final asked = ai.option!;
     // 20261224 - The script and skill can still be changed while the AI works.
     final (:script, :style, :edit) = (
@@ -169,31 +326,15 @@ class ProjectNotifier extends Notifier<ProjectState> {
         'provider': asked.id,
         'model': ai.model,
         'apiKey': ai.apiKey,
+        'request': state.request,
         'script': script,
         'voiceSeconds': edit.voice?.duration,
-        'clips': [
-          for (final c in edit.clips)
-            {
-              'name': c.name,
-              'duration': c.duration,
-              'sheet': c.sheet,
-              'sound': [
-                for (final (a, b) in voicedRanges(c.loudness, loudnessStep))
-                  '${a.toStringAsFixed(1)}-${b.toStringAsFixed(1)}',
-              ].join(', '),
-            },
-        ],
+        'clips': [for (final c in edit.clips) _described(c)],
       });
       if (!ref.mounted) return;
       _applyPlan(reply as Map<String, dynamic>, script, style);
     } catch (e) {
-      _update(
-        (s) => s.copyWith(
-          error: () => '$e'.replaceFirst('Exception: ', ''),
-          busy: () => null,
-          saved: () => null,
-        ),
-      );
+      _fail(e);
       return;
     }
     await checkRules();
@@ -214,7 +355,9 @@ class ProjectNotifier extends Notifier<ProjectState> {
           : plan.warnings.join(' ');
       throw Exception('The AI found no usable shots. $reason');
     }
-    final silent = before.voice == null && !before.clipsHaveSpeech;
+    // 20261225 - Color labels follow the shots, so silence needs no pacing.
+    final silent =
+        !style.colorLabels && before.voice == null && !before.clipsHaveSpeech;
     final extra = wordsNotInScript(script, plan.captionLines);
     state = state.copyWith(
       edit: before.copyWith(
@@ -364,8 +507,9 @@ class ProjectNotifier extends Notifier<ProjectState> {
     final (i, begins) = shotAt(edit.segments, time);
     if (i < 0) return;
     final s = edit.segments[i];
-    final cut = s.start + time - begins;
-    if (cut - s.start < minSegmentSeconds || s.end - cut < minSegmentSeconds) {
+    final cut = s.sourceAt(time - begins);
+    final shortest = minSegmentSeconds * s.speed;
+    if (cut - s.start < shortest || s.end - cut < shortest) {
       return;
     }
     beginEdit();
@@ -381,19 +525,31 @@ class ProjectNotifier extends Notifier<ProjectState> {
     select(i + 1);
   }
 
-  /// Moves one edge by [seconds]. Call [beginEdit] once when the drag starts.
+  /// 20261225 - Plays the chosen shot at [speed], unless that makes it too short.
+  void setSpeed(double speed) {
+    final i = state.selected;
+    if (i == null) return;
+    final shot = state.edit.segments[i];
+    final faster = shot.copyWith(speed: speed);
+    if (speed == shot.speed || faster.length < minSegmentSeconds) return;
+    beginEdit();
+    _change(
+      state.edit.copyWith(segments: [...state.edit.segments]..[i] = faster),
+    );
+  }
+
+  /// Moves one edge by [seconds] on the timeline. Call [beginEdit] once when the drag starts.
   void trim(int index, double seconds, {required bool left}) {
     final edit = state.edit;
     final s = edit.segments[index];
+    final by = seconds * s.speed, shortest = minSegmentSeconds * s.speed;
     final shots = [...edit.segments];
     shots[index] = left
-        ? s.copyWith(
-            start: (s.start + seconds).clamp(0, s.end - minSegmentSeconds),
-          )
+        ? s.copyWith(start: (s.start + by).clamp(0, s.end - shortest))
         : s.copyWith(
-            end: (s.end + seconds).clamp(
-              s.start + minSegmentSeconds,
-              max(s.start + minSegmentSeconds, edit.clips[s.media].duration),
+            end: (s.end + by).clamp(
+              s.start + shortest,
+              max(s.start + shortest, edit.clips[s.media].duration),
             ),
           );
     _change(edit.copyWith(segments: shots));

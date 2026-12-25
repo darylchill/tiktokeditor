@@ -8,6 +8,10 @@ import '../../project/models/media_item.dart';
 import '../../project/models/segment.dart';
 import '../../project/timing/sound.dart';
 
+/// 20261225 - A speed as people write it, such as 2x or 1.5x.
+String speedLabel(double speed) =>
+    '${speed.toStringAsFixed(speed % 1 == 0 ? 0 : 1)}x';
+
 /// 20261224 - The name of a track, beside it.
 class TimelineLabel extends StatelessWidget {
   const TimelineLabel(this.text, this.height, {super.key});
@@ -78,7 +82,7 @@ class ShotBlock extends StatelessWidget {
             bottom: 0,
             width: width,
             child: Image.memory(
-              thumbs[((shot.start + x / box.maxWidth * shot.length) /
+              thumbs[(shot.sourceAt(x / box.maxWidth * shot.length) /
                       clip.duration *
                       thumbs.length)
                   .floor()
@@ -142,6 +146,22 @@ class ShotBlock extends StatelessWidget {
               ),
             ),
           ),
+          if (shot.speed != 1)
+            Positioned(
+              left: selected ? 14 : 5,
+              top: 5,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                decoration: BoxDecoration(
+                  color: Colors.black87,
+                  borderRadius: BorderRadius.circular(3),
+                ),
+                child: Text(
+                  speedLabel(shot.speed),
+                  style: const TextStyle(fontSize: 10, color: Colors.white),
+                ),
+              ),
+            ),
           if (selected) ...[_handle(true), _handle(false)],
         ],
       ),

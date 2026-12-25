@@ -5,7 +5,6 @@ class EditPlan {
   const EditPlan({
     required this.title,
     required this.segments,
-    required this.shotLines,
     required this.captionLines,
     required this.warnings,
   });
@@ -13,10 +12,11 @@ class EditPlan {
   final TitleText title;
   final List<Segment> segments;
 
-  /// The spoken line each segment illustrates, from 1. 0 when unknown.
-  final List<int> shotLines;
   final List<String> captionLines;
   final List<String> warnings;
+
+  /// The spoken line each segment illustrates, from 1. 0 when unknown.
+  List<int> get shotLines => [for (final s in segments) s.line];
 
   /// Reads an AI reply. Anything out of range is clamped or dropped, because
   /// the reply is untrusted and must never point outside the loaded clips.
@@ -58,7 +58,6 @@ class EditPlan {
     }
 
     final segments = <Segment>[];
-    final shotLines = <int>[];
     final shots = json['shots'];
     if (shots is List) {
       for (final shot in shots) {
@@ -71,13 +70,17 @@ class EditPlan {
         final from = start.toDouble().clamp(0.0, durations[index]);
         final to = end.toDouble().clamp(0.0, durations[index]);
         if (to - from < minSegmentSeconds) continue;
-        segments.add(Segment(media: index, start: from, end: to));
         final line = shot['line'];
         final number = line is num ? line.toInt() : 0;
-        shotLines.add(
-          number > 0 && number <= newNumbers.length
-              ? newNumbers[number - 1]
-              : 0,
+        segments.add(
+          Segment(
+            media: index,
+            start: from,
+            end: to,
+            line: number > 0 && number <= newNumbers.length
+                ? newNumbers[number - 1]
+                : 0,
+          ),
         );
       }
     }
@@ -91,7 +94,6 @@ class EditPlan {
             )
           : const TitleText(),
       segments: segments,
-      shotLines: shotLines,
       captionLines: lines,
       warnings: texts(json['warnings']),
     );

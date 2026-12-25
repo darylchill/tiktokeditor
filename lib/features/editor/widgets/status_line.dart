@@ -19,7 +19,8 @@ class StatusLine extends ConsumerWidget {
         ? 'Saved to ${project.saved}'
         : ai.optionId == 'ollama'
         ? 'Ready. Everything stays on this Mac.'
-        : 'Ready. Start sends still frames and the script to '
+        : 'Ready. Start sends still frames, your request and the '
+              'script to '
               '${ai.option?.label}.';
     return Container(
       width: double.infinity,

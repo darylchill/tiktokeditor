@@ -7,6 +7,7 @@ import '../ai/notifier.dart';
 import '../project/models/media_item.dart';
 import '../project/notifier.dart';
 import '../project/state.dart';
+import '../styles/notifier.dart';
 import 'state.dart';
 
 /// 20261224 - Provides the open projects and their queue.
@@ -51,22 +52,23 @@ class EditorNotifier extends Notifier<EditorState> {
   /// 20261224 - True when leaving the page would throw work away.
   bool get hasWork => state.projects.any((p) => _project(p).hasWork);
 
-  /// 20261224 - Looks for AIs and shows a failure on the project on screen.
+  /// 20261224 - Looks for AIs and learned styles, and shows a failure on the project on screen.
   Future<void> loadAis() async {
     final project = ref.read(projectProvider(state.current).notifier);
     try {
       await ref.read(aiProvider.notifier).load();
+      await ref.read(stylesProvider.notifier).load();
       project.setError(null);
     } catch (e) {
       project.setError('$e');
     }
   }
 
-  /// 20261224 - Opens a new project with the same skill and shows it.
+  /// 20261224 - Opens a new project and shows it. A style chosen by hand is kept.
   void add() {
-    final style = _project(state.current).style;
+    final from = _project(state.current);
     final number = _open();
-    ref.read(projectProvider(number).notifier).inheritStyle(style);
+    ref.read(projectProvider(number).notifier).inheritStyle(from);
     state = state.copyWith(
       projects: [...state.projects, number],
       current: number,
@@ -128,6 +130,16 @@ class EditorNotifier extends Notifier<EditorState> {
             .addMedia(loaders, asVoice: true),
       );
 
+  /// 20261225 - Lets the person add videos to copy the editing from.
+  void pickExamples() => ref
+      .read(mediaPickerProvider)
+      .open(
+        asVoice: false,
+        onPicked: (loaders) => ref
+            .read(projectProvider(state.current).notifier)
+            .addExamples(loaders),
+      );
+
   /// 20261224 - Gives each clip its own project and shows the first. The open
   /// project takes one only if it has no clips yet.
   Future<void> _addSplit(List<MediaLoader> loaders) async {
@@ -135,7 +147,10 @@ class EditorNotifier extends Notifier<EditorState> {
     final free = open.edit.clips.isEmpty && open.busy == null;
     final numbers = <int>[];
     for (var i = 0; i < loaders.length; i++) {
-      if (i > 0 || !free) add();
+      if (i > 0 || !free) {
+        add();
+        ref.read(projectProvider(state.current).notifier).inheritRequest(open);
+      }
       numbers.add(state.current);
     }
     show(numbers.first);

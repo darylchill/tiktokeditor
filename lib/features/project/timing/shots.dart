@@ -17,7 +17,8 @@ double totalLength(List<Segment> segments) =>
 }
 
 /// Stretches or trims [segments] towards [target] seconds without leaving the
-/// source clips. May still fall short when there is not enough footage.
+/// source clips. May still fall short when there is not enough footage. Expects
+/// normal speed, which every shot has when the AI places it.
 List<Segment> fitSegments(
   List<Segment> segments,
   List<double> durations,

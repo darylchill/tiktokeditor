@@ -3,6 +3,7 @@ import 'dart:math';
 
 import 'package:web/web.dart' as web;
 
+import '../../config/label_colors.dart';
 import '../../config/video_styles.dart';
 import '../../features/project/models/caption_cue.dart';
 import '../../features/project/models/edit.dart';
@@ -32,12 +33,19 @@ void drawText(
     return width <= maxWidth ? size : size * maxWidth / width;
   }
 
-  void outlined(String text, double x, double y, double size, double edge) {
+  void outlined(
+    String text,
+    double x,
+    double y,
+    double size,
+    double edge, [
+    LabelColors colors = plainLabel,
+  ]) {
     g
       ..font = '900 ${size}px $_font'
       ..lineWidth = size * edge
-      ..strokeStyle = '#000'.toJS
-      ..fillStyle = '#fff'.toJS
+      ..strokeStyle = colors.edge.toJS
+      ..fillStyle = colors.fill.toJS
       ..strokeText(text, x, y)
       ..fillText(text, x, y);
   }
@@ -68,13 +76,36 @@ void drawText(
     }
   }
 
+  // Spoken words stay a moment to be read. A label must not reach the next shot.
+  final linger = style.colorLabels ? 0.0 : 0.4;
   CaptionCue? cue;
   for (final (i, c) in cues.indexed) {
     final next = i + 1 < cues.length ? cues[i + 1].start : double.infinity;
-    if (time >= c.start && time < min(c.end + 0.4, next)) cue = c;
+    if (time >= c.start && time < min(c.end + linger, next)) cue = c;
   }
   if (cue == null) return;
   final words = [for (final w in cue.words) w.text.toUpperCase()];
+  if (style.colorLabels) {
+    final label = words.join(' ');
+    final width = pictureWidth * style.captionWidth;
+    var lines = [label];
+    var size = fit(label, style.captionSize, width);
+    if (words.length > 1 && size < style.captionSize) {
+      lines = splitInTwo(label);
+      size = lines.map((l) => fit(l, style.captionSize, width)).reduce(min);
+    }
+    for (final (i, line) in lines.indexed) {
+      outlined(
+        line,
+        pictureWidth / 2,
+        pictureHeight * style.captionHeight + i * size * 1.05,
+        size,
+        0.14,
+        labelColors(label),
+      );
+    }
+    return;
+  }
   final size = fit(
     words.join('  '),
     style.captionSize,

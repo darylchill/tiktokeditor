@@ -62,6 +62,46 @@ function keepAudio(audio, starts, ends) {
   return { duration: joined.duration, audio: joined, loudness: loudness(joined) };
 }
 
+// Plays part of a recording faster at its normal pitch. Short overlapping pieces are
+// taken further apart than they are laid down, each nudged to line up with the last.
+function speedAudio(audio, start, end, speed) {
+  const rate = audio.sampleRate, channels = audio.numberOfChannels;
+  const from = Math.min(audio.length, Math.round(start * rate));
+  const size = Math.min(audio.length, Math.round(end * rate)) - from;
+  const hop = Math.round(rate * 0.02), reach = Math.round(rate * 0.01), piece = hop * 2;
+  const length = Math.max(1, Math.round(size / speed));
+  const out = new AudioBuffer({ numberOfChannels: channels, sampleRate: rate, length });
+  const inputs = Array.from({ length: channels }, (_, c) => audio.getChannelData(c).subarray(from, from + size));
+  const outputs = Array.from({ length: channels }, (_, c) => out.getChannelData(c));
+  const lead = inputs[0];
+  let last = 0;
+  for (let at = 0; at < length; at += hop) {
+    let take = Math.round(at * speed);
+    if (at > 0) {
+      const wanted = last + hop, middle = take;
+      let best = -Infinity;
+      for (let t = Math.max(0, middle - reach); t <= middle + reach; t += 4) {
+        let match = 0, power = 1e-9;
+        for (let i = 0; i < hop; i += 4) {
+          const x = lead[t + i] || 0;
+          match += x * (lead[wanted + i] || 0);
+          power += x * x;
+        }
+        const score = match / Math.sqrt(power);
+        if (score > best) { best = score; take = t; }
+      }
+    }
+    for (let c = 0; c < channels; c++) {
+      for (let i = 0; i < piece && at + i < length; i++) {
+        const fade = i < hop ? (at === 0 ? 1 : i / hop) : 2 - i / hop;
+        outputs[c][at + i] += (inputs[c][take + i] || 0) * fade;
+      }
+    }
+    last = take;
+  }
+  return out;
+}
+
 async function openVideo(file) {
   const input = new Input({ formats: ALL_FORMATS, source: new BlobSource(file) });
   const track = await input.getPrimaryVideoTrack();
@@ -186,11 +226,11 @@ async function exportMp4({ segments, audio, duration, overlay, progress }) {
         if (index % 5 === 0 && progress(index / total) === false) throw new Error('cancelled');
       };
       for (const [n, segment] of segments.entries()) {
-        const ends = begins + segment.end - segment.start;
+        const ends = begins + (segment.end - segment.start) / segment.speed;
         const last = n === segments.length - 1;
         const times = [];
         for (let i = index; i < total && i / fps < ends - 1e-6; i++) {
-          times.push(segment.start + i / fps - begins);
+          times.push(segment.start + (i / fps - begins) * segment.speed);
         }
         if (!opened.has(segment.file)) opened.set(segment.file, await openVideo(segment.file));
         const sink = new CanvasSink(opened.get(segment.file).track, {
@@ -217,4 +257,4 @@ async function exportMp4({ segments, audio, duration, overlay, progress }) {
   }
 }
 
-window.editorMedia = { inspectClip, inspectVoice, keepAudio, scheduleAudio, exportMp4 };
+window.editorMedia = { inspectClip, inspectVoice, keepAudio, speedAudio, scheduleAudio, exportMp4 };

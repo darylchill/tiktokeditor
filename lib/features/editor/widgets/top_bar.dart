@@ -3,13 +3,12 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../config/theme.dart';
 import '../../../config/version.dart';
-import '../../../config/video_styles.dart';
 import '../../ai/notifier.dart';
 import '../../project/notifier.dart';
 import '../../project/state.dart';
 import '../notifier.dart';
 
-/// 20261224 - Chooses the AI and skill, and starts or exports the project on screen.
+/// 20261224 - Chooses the AI, and starts or exports the project on screen.
 class TopBar extends ConsumerWidget {
   /// 20261224 - Shows the bar for the [project] on screen.
   const TopBar(this.project, {super.key});
@@ -126,25 +125,6 @@ class TopBar extends ConsumerWidget {
             tooltip: 'Check for AIs again',
             onPressed: editorNotifier.loadAis,
             icon: const Icon(Icons.refresh, size: 18),
-          ),
-          const SizedBox(width: 8),
-          if (MediaQuery.sizeOf(context).width > 820) ...[
-            const Text('Skills', style: TextStyle(color: faint)),
-            const SizedBox(width: 8),
-          ],
-          Tooltip(
-            message: 'Whose video style to follow',
-            child: DropdownButton<VideoStyle>(
-              value: project.style,
-              underline: const SizedBox(),
-              onChanged: project.busy != null
-                  ? null
-                  : (s) => actions.chooseStyle(s!),
-              items: [
-                for (final s in videoStyles)
-                  DropdownMenuItem(value: s, child: Text(s.id)),
-              ],
-            ),
           ),
           const Spacer(),
           if (project.busy != null)

@@ -18,10 +18,14 @@ trap 'rm -rf "$work"' EXIT
 mkdir "$work/skills"
 dart compile exe bin/server.dart -o "$work/server"
 cp -R build/web "$work/web"
-for skill in $(sed -n "s/^ *skillFolder: '\(.*\)',/\1/p" lib/config/video_styles.dart); do
+for skill in $(sed -n "s/^ *skillFolder: '\([a-z0-9-]*\)',/\1/p" lib/config/video_styles.dart); do
   mkdir "$work/skills/$skill"
   cp -R "skills/$skill/SKILL.md" "skills/$skill/references" \
     "skills/$skill/scripts" "$work/skills/$skill/"
+done
+# Styles learned from example videos. They use the rules of product-video-style.
+for style in skills/*/style.json; do
+  [ ! -e "$style" ] || cp -R "$(dirname "$style")" "$work/skills/"
 done
 cp CHANGELOG.md "$work/"
 cat > "$work/start.sh" <<'START'
@@ -31,6 +35,7 @@ cd "$(dirname "$0")"
 WEB_DIR=web STYLE_SKILLS_DIR=skills exec ./server
 START
 chmod +x "$work/start.sh"
+cp "Start tiktokeditor.command" "$work/"
 chmod 755 "$work"
 mv "$work" "$out"
 echo "Built $out"

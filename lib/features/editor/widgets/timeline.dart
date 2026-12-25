@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../config/theme.dart';
 import '../../../services/player.dart';
 import '../../project/models/edit.dart';
+import '../../project/models/segment.dart';
 import '../../project/notifier.dart';
 import '../../project/state.dart';
 import 'timeline_blocks.dart';
@@ -102,6 +103,7 @@ class _TimelineState extends ConsumerState<Timeline> {
                     ? null
                     : () => actions.moveSelected(1),
               ),
+              _speedMenu(selected),
               const Spacer(),
               const Icon(Icons.zoom_out, size: 16),
               SizedBox(
@@ -154,6 +156,42 @@ class _TimelineState extends ConsumerState<Timeline> {
           ),
         ),
       ],
+    );
+  }
+
+  /// 20261225 - Shows the chosen shot's speed and offers the others. A speed that
+  /// would make the shot too short cannot be picked.
+  Widget _speedMenu(int? selected) {
+    final shot = selected == null ? null : edit.segments[selected];
+    return PopupMenuButton<double>(
+      tooltip: 'Shot speed',
+      enabled: shot != null,
+      initialValue: shot?.speed,
+      onSelected: actions.setSpeed,
+      itemBuilder: (_) => [
+        for (final speed in shotSpeeds)
+          PopupMenuItem(
+            value: speed,
+            enabled: shot!.copyWith(speed: speed).length >= minSegmentSeconds,
+            child: Text(speedLabel(speed)),
+          ),
+      ],
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        child: Row(
+          children: [
+            Icon(Icons.speed, size: 18, color: shot == null ? faint : null),
+            const SizedBox(width: 5),
+            Text(
+              speedLabel(shot?.speed ?? 1),
+              style: TextStyle(
+                fontSize: 12,
+                color: shot == null ? faint : null,
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -215,7 +253,7 @@ class _TimelineState extends ConsumerState<Timeline> {
               ),
             );
           }(),
-        for (final cue in edit.cues)
+        for (final cue in edit.cuesFor(project.style))
           Positioned(
             left: cue.start * _zoom,
             top: _rulerHeight + 92,

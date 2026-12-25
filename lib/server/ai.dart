@@ -24,9 +24,28 @@ class ClipInfo {
   final String sound;
 }
 
+/// 20261225 - Reads the clips or examples the screen sent.
+List<ClipInfo> readClips(Object? json) => [
+  for (final c in (json as List? ?? const []).cast<Map<String, dynamic>>())
+    ClipInfo(
+      '${c['name']}'.replaceAll(RegExp(r'[\r\n]'), ' '),
+      (c['duration'] as num).toDouble(),
+      base64.normalize(c['sheet'] as String),
+      '${c['sound'] ?? ''}',
+    ),
+];
+
+/// 20261225 - Reads the person's own words, within a sensible length.
+String readRequest(Object? json) {
+  final text = '${json ?? ''}'.trim();
+  if (text.length > 2000) throw AiException('The request is too long.');
+  return text;
+}
+
 class PlanRequest {
   PlanRequest({
     required this.style,
+    this.request = '',
     required this.provider,
     required this.model,
     required this.apiKey,
@@ -35,38 +54,34 @@ class PlanRequest {
     required this.voiceSeconds,
   });
 
-  factory PlanRequest.fromJson(Map<String, dynamic> json) {
-    final clips = json['clips'];
+  /// 20261225 - Reads what the screen sent. [style] was already looked up, so
+  /// only a known one gets here.
+  factory PlanRequest.fromJson(Map<String, dynamic> json, VideoStyle style) {
+    final clips = readClips(json['clips']);
     final script = json['script'];
-    if (clips is! List || clips.isEmpty || clips.length > 30) {
+    if (clips.isEmpty || clips.length > 30) {
       throw AiException('Load between 1 and 30 clips.');
     }
     if (script is! String || script.trim().isEmpty) {
       throw AiException('Add a script first.');
     }
     if (script.length > 20000) throw AiException('The script is too long.');
-    final style = styleById(json['style']);
-    if (style == null) throw AiException('Choose a skill first.');
     return PlanRequest(
       style: style,
+      request: readRequest(json['request']),
       provider: '${json['provider']}',
       model: '${json['model'] ?? ''}'.trim(),
       apiKey: '${json['apiKey'] ?? ''}'.trim(),
       script: script,
       voiceSeconds: (json['voiceSeconds'] as num?)?.toDouble(),
-      clips: [
-        for (final c in clips.cast<Map<String, dynamic>>())
-          ClipInfo(
-            '${c['name']}',
-            (c['duration'] as num).toDouble(),
-            base64.normalize(c['sheet'] as String),
-            '${c['sound'] ?? ''}',
-          ),
-      ],
+      clips: clips,
     );
   }
 
   final VideoStyle style;
+
+  /// What the person asked for, in their own words. May be empty.
+  final String request;
   final String provider;
   final String model;
   final String apiKey;
@@ -75,7 +90,8 @@ class PlanRequest {
   final double? voiceSeconds;
 }
 
-Map<String, dynamic> _object(Map<String, dynamic> properties) => {
+/// 20261225 - A JSON schema object whose fields are all required.
+Map<String, dynamic> objectSchema(Map<String, dynamic> properties) => {
   'type': 'object',
   'additionalProperties': false,
   'required': properties.keys.toList(),
@@ -86,11 +102,15 @@ const _text = {'type': 'string'};
 const _number = {'type': 'number'};
 
 /// The only thing an AI is allowed to return.
-final planSchema = _object({
-  'title': _object({'brand': _text, 'product': _text, 'ingredients': _text}),
+final planSchema = objectSchema({
+  'title': objectSchema({
+    'brand': _text,
+    'product': _text,
+    'ingredients': _text,
+  }),
   'shots': {
     'type': 'array',
-    'items': _object({
+    'items': objectSchema({
       'line': {'type': 'integer'},
       'clip': {'type': 'integer'},
       'start': _number,
@@ -100,6 +120,15 @@ final planSchema = _object({
   'spoken_lines': {'type': 'array', 'items': _text},
   'warnings': {'type': 'array', 'items': _text},
 });
+
+const _spokenRule =
+    'only the words spoken in the voiceover, copied exactly from the script, in order.\n'
+    '  Leave out headings, timings, shot notes, hashtags and on-screen text. Never add or reword anything.';
+
+const _labelRule =
+    'one label per color round, copied exactly from the script, in order. A label is the short words\n'
+    '  that name the color, such as "Something yellow", whether spoken or on screen. Leave out everything\n'
+    '  else. Never add or reword anything.';
 
 String buildPrompt(PlanRequest request, String skill) {
   final target = request.voiceSeconds;
@@ -118,20 +147,26 @@ CLIPS
 $clips
 
 LENGTH
-${target == null && request.clips.every((c) => c.sound.isEmpty)
+${target == null && request.style.colorLabels
+      ? 'No voiceover file, so the clips keep their own sound. The number of rounds sets the length.'
+      : target == null && request.clips.every((c) => c.sound.isEmpty)
       ? 'There is no voice. The captions are read on screen, so allow about 1 second for every 2 spoken words.'
       : target == null
       ? 'No voiceover file, so the clips keep their own sound. Do not cut inside a stretch of sound. Choose a natural length, usually 15 to 35 seconds.'
       : 'The voiceover lasts ${target.toStringAsFixed(1)} seconds. The shots should add up to that.'}
 
-HOW TO PLAN
+${request.request.isEmpty ? '' : '''
+WHAT THE PERSON ASKED FOR
+${request.request}
+Follow this for shots and mood, where the plan, the script and the content rules below allow it.
+
+'''}HOW TO PLAN
 - shots: play order. "line" is the number, from 1, of the spoken_lines entry the shot illustrates.
   "clip" is the clip number from 1. "start" and "end" are seconds inside that clip.
 ${request.style.planning}
   Clips may show different products: use only those showing the product in the script.
   Skip blurry, empty or repeated footage.
-- spoken_lines: only the words spoken in the voiceover, copied exactly from the script, in order.
-  Leave out headings, timings, shot notes, hashtags and on-screen text. Never add or reword anything.
+- spoken_lines: ${request.style.colorLabels ? _labelRule : _spokenRule}
 - title: the opening text, taken from the script or a readable label. ${request.style.titleRule}
   Use "" when unknown. Never add a benefit.
 - warnings: short, plain notes about claims that break the content rules below, whether in the script,
@@ -148,33 +183,76 @@ ${request.script}
 ''';
 }
 
+/// 20261225 - Reads an edit plan from a reply.
+Map<String, dynamic> parsePlan(String reply) =>
+    parseReply(reply, (v) => v['shots'] is List, 'edit plan');
+
 /// Finds the JSON object in a reply, tolerating a code fence around it.
-Map<String, dynamic> parsePlan(String reply) {
+Map<String, dynamic> parseReply(
+  String reply,
+  bool Function(Map<String, dynamic>) usable,
+  String what,
+) {
   final start = reply.indexOf('{'), end = reply.lastIndexOf('}');
   if (start >= 0 && end > start) {
     try {
       final value = jsonDecode(reply.substring(start, end + 1));
-      if (value is Map<String, dynamic> && value['shots'] is List) return value;
+      if (value is Map<String, dynamic> && usable(value)) return value;
     } on FormatException {
       // Reported below.
     }
   }
-  throw AiException('The AI did not return a usable edit plan. Try again.');
+  throw AiException('The AI did not return a usable $what. Try again.');
 }
 
 const _timeout = Duration(minutes: 5);
 const ollamaUrl = 'http://127.0.0.1:11434';
 
-Future<Map<String, dynamic>> requestPlan(PlanRequest request, String skill) {
-  final prompt = buildPrompt(request, skill);
-  return switch (request.provider) {
-    'claude' => _claude(request, prompt),
-    'codex' => _codex(request, prompt),
-    'gemini' => _gemini(request, prompt),
-    'ollama' => _ollama(request, prompt),
-    _ => throw AiException('Unknown AI.'),
-  };
+/// 20261225 - One question to an AI, and the only shape it may answer in.
+class AiQuestion {
+  /// 20261225 - Asks [prompt] about [images], which are base64 JPEGs.
+  AiQuestion({
+    required this.provider,
+    required this.model,
+    required this.apiKey,
+    required this.prompt,
+    required this.images,
+    required this.schema,
+  });
+
+  final String provider;
+  final String model;
+  final String apiKey;
+  final String prompt;
+  final List<String> images;
+  final Map<String, dynamic> schema;
 }
+
+/// 20261224 - Asks the chosen AI for an edit plan.
+Future<Map<String, dynamic>> requestPlan(
+  PlanRequest request,
+  String skill,
+) async => parsePlan(
+  await askAi(
+    AiQuestion(
+      provider: request.provider,
+      model: request.model,
+      apiKey: request.apiKey,
+      prompt: buildPrompt(request, skill),
+      images: [for (final c in request.clips) c.sheetJpegBase64],
+      schema: planSchema,
+    ),
+  ),
+);
+
+/// 20261225 - Returns the AI's reply as text, which still has to be read.
+Future<String> askAi(AiQuestion question) => switch (question.provider) {
+  'claude' => _claude(question),
+  'codex' => _codex(question),
+  'gemini' => _gemini(question),
+  'ollama' => _ollama(question),
+  _ => throw AiException('Unknown AI.'),
+};
 
 Future<String> _run(
   String command,
@@ -223,99 +301,95 @@ Future<T> _inTempFolder<T>(Future<T> Function(Directory) work) async {
   }
 }
 
-Future<Map<String, dynamic>> _claude(PlanRequest request, String prompt) =>
-    _inTempFolder((folder) async {
-      final message = jsonEncode({
-        'type': 'user',
-        'message': {
-          'role': 'user',
-          'content': [
-            for (final clip in request.clips)
-              {
-                'type': 'image',
-                'source': {
-                  'type': 'base64',
-                  'media_type': 'image/jpeg',
-                  'data': clip.sheetJpegBase64,
-                },
-              },
-            {'type': 'text', 'text': prompt},
-          ],
-        },
-      });
-      // No tools, settings or MCP servers: it can only answer.
-      final output = await _run(
-        'claude',
-        [
-          '-p',
-          '--safe-mode',
-          '--tools',
-          '',
-          '--strict-mcp-config',
-          '--no-session-persistence',
-          '--system-prompt',
-          'You plan video edits and reply with data only.',
-          '--input-format',
-          'stream-json',
-          '--output-format',
-          'stream-json',
-          '--verbose',
-          '--json-schema',
-          jsonEncode(planSchema),
-          if (request.model.isNotEmpty) ...['--model', request.model],
-        ],
-        '$message\n',
-        folder,
-      );
-      for (final line in const LineSplitter().convert(output).reversed) {
-        if (!line.startsWith('{')) continue;
-        final event = jsonDecode(line);
-        if (event is! Map || event['type'] != 'result') continue;
-        if (event['is_error'] == true) {
-          throw AiException('Claude failed: ${event['result']}');
-        }
-        final structured = event['structured_output'];
-        return parsePlan(
-          structured is Map ? jsonEncode(structured) : '${event['result']}',
-        );
-      }
-      throw AiException('Claude did not reply.');
-    });
+Future<String> _claude(AiQuestion question) => _inTempFolder((folder) async {
+  final message = jsonEncode({
+    'type': 'user',
+    'message': {
+      'role': 'user',
+      'content': [
+        for (final image in question.images)
+          {
+            'type': 'image',
+            'source': {
+              'type': 'base64',
+              'media_type': 'image/jpeg',
+              'data': image,
+            },
+          },
+        {'type': 'text', 'text': question.prompt},
+      ],
+    },
+  });
+  // No tools, settings or MCP servers: it can only answer.
+  final output = await _run(
+    'claude',
+    [
+      '-p',
+      '--safe-mode',
+      '--tools',
+      '',
+      '--strict-mcp-config',
+      '--no-session-persistence',
+      '--system-prompt',
+      'You plan video edits and reply with data only.',
+      '--input-format',
+      'stream-json',
+      '--output-format',
+      'stream-json',
+      '--verbose',
+      '--json-schema',
+      jsonEncode(question.schema),
+      if (question.model.isNotEmpty) ...['--model', question.model],
+    ],
+    '$message\n',
+    folder,
+  );
+  for (final line in const LineSplitter().convert(output).reversed) {
+    if (!line.startsWith('{')) continue;
+    final event = jsonDecode(line);
+    if (event is! Map || event['type'] != 'result') continue;
+    if (event['is_error'] == true) {
+      throw AiException('Claude failed: ${event['result']}');
+    }
+    final structured = event['structured_output'];
+    return structured is Map ? jsonEncode(structured) : '${event['result']}';
+  }
+  throw AiException('Claude did not reply.');
+});
 
-Future<Map<String, dynamic>> _codex(PlanRequest request, String prompt) =>
-    _inTempFolder((folder) async {
-      final images = <String>[];
-      for (final (i, clip) in request.clips.indexed) {
-        final file = File('${folder.path}/clip${i + 1}.jpg');
-        await file.writeAsBytes(base64Decode(clip.sheetJpegBase64));
-        images.add('--image=${file.path}');
-      }
-      final schema = File('${folder.path}/schema.json');
-      await schema.writeAsString(jsonEncode(planSchema));
-      final reply = File('${folder.path}/reply.json');
-      await _run(
-        'codex',
-        [
-          'exec',
-          '--ignore-user-config',
-          '--ephemeral',
-          '--skip-git-repo-check',
-          '--sandbox',
-          'read-only',
-          '--output-schema',
-          schema.path,
-          '--output-last-message',
-          reply.path,
-          if (request.model.isNotEmpty) ...['--model', request.model],
-          ...images,
-          '-',
-        ],
-        prompt,
-        folder,
-      );
-      if (!await reply.exists()) throw AiException('Codex did not reply.');
-      return parsePlan(await reply.readAsString());
-    });
+Future<String> _codex(AiQuestion question) => _inTempFolder((folder) async {
+  final images = <String>[];
+  for (final (i, image) in question.images.indexed) {
+    final file = File('${folder.path}/clip${i + 1}.jpg');
+    await file.writeAsBytes(base64Decode(image));
+    images.add('--image=${file.path}');
+  }
+  final schema = File('${folder.path}/schema.json');
+  await schema.writeAsString(jsonEncode(question.schema));
+  final reply = File('${folder.path}/reply.json');
+  await _run(
+    'codex',
+    [
+      'exec',
+      '--ignore-user-config',
+      '--ephemeral',
+      '--skip-git-repo-check',
+      '--sandbox',
+      'read-only',
+      '--output-schema',
+      schema.path,
+      '--output-last-message',
+      reply.path,
+      if (question.model.isNotEmpty) ...['--model', question.model],
+      ...images,
+      '-',
+    ],
+    question.prompt,
+    folder,
+  );
+  if (!await reply.exists()) throw AiException('Codex did not reply.');
+  return reply.readAsString();
+});
 
 Future<dynamic> _http(
   String method,
@@ -357,12 +431,12 @@ Future<dynamic> _http(
   }
 }
 
-Future<Map<String, dynamic>> _gemini(PlanRequest request, String prompt) async {
-  final key = request.apiKey.isNotEmpty
-      ? request.apiKey
+Future<String> _gemini(AiQuestion question) async {
+  final key = question.apiKey.isNotEmpty
+      ? question.apiKey
       : Platform.environment['GEMINI_API_KEY'] ?? '';
   if (key.isEmpty) throw AiException('Add your Gemini API key first.');
-  final model = request.model.isEmpty ? 'gemini-flash-latest' : request.model;
+  final model = question.model.isEmpty ? 'gemini-flash-latest' : question.model;
   final reply = await _http(
     'POST',
     Uri.https(
@@ -375,14 +449,15 @@ Future<Map<String, dynamic>> _gemini(PlanRequest request, String prompt) async {
         {
           'role': 'user',
           'parts': [
-            for (final clip in request.clips)
+            for (final image in question.images)
               {
-                'inline_data': {
-                  'mime_type': 'image/jpeg',
-                  'data': clip.sheetJpegBase64,
-                },
+                'inline_data': {'mime_type': 'image/jpeg', 'data': image},
               },
-            {'text': '$prompt\nReply matching: ${jsonEncode(planSchema)}'},
+            {
+              'text':
+                  '${question.prompt}\nReply matching: '
+                  '${jsonEncode(question.schema)}',
+            },
           ],
         },
       ],
@@ -394,9 +469,7 @@ Future<Map<String, dynamic>> _gemini(PlanRequest request, String prompt) async {
       ? (candidates.first as Map)['content']
       : null;
   final parts = content is Map ? content['parts'] : null;
-  return parsePlan(
-    parts is List ? parts.map((p) => (p as Map)['text'] ?? '').join() : '',
-  );
+  return parts is List ? parts.map((p) => (p as Map)['text'] ?? '').join() : '';
 }
 
 Future<List<String>> ollamaModels() async {
@@ -408,27 +481,23 @@ Future<List<String>> ollamaModels() async {
   return [for (final m in (reply as Map)['models'] as List) '${m['name']}'];
 }
 
-Future<Map<String, dynamic>> _ollama(PlanRequest request, String prompt) async {
-  if (request.model.isEmpty) throw AiException('Choose a local model first.');
+Future<String> _ollama(AiQuestion question) async {
+  if (question.model.isEmpty) throw AiException('Choose a local model first.');
   final reply = await _http(
     'POST',
     Uri.parse('$ollamaUrl/api/chat'),
     body: {
-      'model': request.model,
+      'model': question.model,
       'stream': false,
-      'format': planSchema,
+      'format': question.schema,
       // The default context would cut off the skill text.
       'options': {'num_ctx': 16384, 'temperature': 0.2},
       'messages': [
-        {
-          'role': 'user',
-          'content': prompt,
-          'images': [for (final c in request.clips) c.sheetJpegBase64],
-        },
+        {'role': 'user', 'content': question.prompt, 'images': question.images},
       ],
     },
   );
-  return parsePlan('${(reply as Map)['message']?['content']}');
+  return '${(reply as Map)['message']?['content']}';
 }
 
 Future<bool> _installed(String command) async =>

@@ -9,6 +9,7 @@ import 'widgets/preview.dart';
 import 'widgets/project_tabs.dart';
 import 'widgets/script_panel.dart';
 import 'widgets/status_line.dart';
+import 'widgets/style_bar.dart';
 import 'widgets/timeline.dart';
 import 'widgets/top_bar.dart';
 
@@ -29,6 +30,7 @@ class EditorScreen extends ConsumerWidget {
         children: [
           TopBar(project),
           const ProjectTabs(),
+          StyleBar(project, key: key),
           StatusLine(project),
           if (project.error case final error?)
             ErrorBar(

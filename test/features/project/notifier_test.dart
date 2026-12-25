@@ -7,6 +7,7 @@ import 'package:tiktokeditor/features/ai/notifier.dart';
 import 'package:tiktokeditor/features/project/models/media_item.dart';
 import 'package:tiktokeditor/features/project/notifier.dart';
 import 'package:tiktokeditor/features/project/state.dart';
+import 'package:tiktokeditor/features/styles/notifier.dart';
 import 'package:tiktokeditor/services/api.dart';
 
 MediaItem clip(double seconds, {bool speech = true}) => MediaItem(
@@ -28,10 +29,12 @@ void main() {
   late Map<String, dynamic> plan;
   Object? failure;
   late List<(String, Object?)> calls;
+  late Map<String, dynamic> suggestion;
 
   setUp(() async {
     failure = null;
     calls = [];
+    suggestion = {'style': 'swelas', 'reason': 'One jar.', 'draft': null};
     plan = {
       'title': {'brand': 'A', 'product': 'B', 'ingredients': ''},
       'shots': [
@@ -56,6 +59,10 @@ void main() {
         ];
       }
       if (failure != null) throw failure!;
+      if (path == '/api/suggest') return suggestion;
+      if (path == '/api/styles') {
+        return body ?? (throw 'not asked here');
+      }
       return plan;
     }
 
@@ -81,7 +88,7 @@ void main() {
   });
 
   test('the chosen skill is used for the plan and the rule check', () async {
-    expect(now().style.id, 'swelas');
+    c.chooseStyle(styleById('swelas')!);
     await c.start();
     final shots = now().edit.segments;
     calls.clear();
@@ -176,6 +183,41 @@ void main() {
     expect(now().edit.segments, hasLength(3));
   });
 
+  test('speed shortens a shot, survives edits and can be undone', () async {
+    await c.start();
+    c.setSpeed(2);
+    expect(now().edit.duration, 6, reason: 'no shot chosen');
+    c.select(0);
+    c.setSpeed(2);
+    expect(now().edit.duration, 4.5);
+    expect(now().selected, 0);
+    c.splitAt(1);
+    expect(now().edit.segments[0].end, 2);
+    expect(now().edit.segments[1].start, 2);
+    expect(now().edit.segments[1].speed, 2);
+    c.undo();
+    c.beginEdit();
+    c.trim(0, 1, left: false);
+    expect(now().edit.segments[0].end, 5, reason: '1s on screen is 2s of clip');
+    c.trim(0, -99, left: false);
+    expect(now().edit.segments[0].length, closeTo(0.4, 1e-9));
+    c.undo();
+    c.undo();
+    expect(now().edit.duration, 6);
+  });
+
+  test('speed leaves a shot alone when it would get too short', () async {
+    await c.start();
+    c.beginEdit();
+    c.trim(0, -2.5, left: false);
+    final steps = now().undoSteps.length;
+    c.select(0);
+    c.setSpeed(2);
+    expect(now().edit.segments[0].speed, 1);
+    c.setSpeed(1);
+    expect(now().undoSteps, hasLength(steps));
+  });
+
   test('removing a clip removes its shots and renumbers the rest', () async {
     await c.start();
     c.removeClip(0);
@@ -246,5 +288,171 @@ void main() {
     plan['warnings'] = [];
     await c.start();
     expect(now().error, 'The AI found no usable shots. Try again.');
+  });
+
+  group('suggesting a style', () {
+    List<String> asked() => [
+      for (final (path, _) in calls)
+        if (path != '/api/check' && path != '/api/providers') path,
+    ];
+    Map<String, dynamic> body(String path) =>
+        calls.lastWhere((x) => x.$1 == path).$2! as Map<String, dynamic>;
+    final draft = {
+      'id': 'desk-tour',
+      'summary': 'Quiet desk videos',
+      'planning': 'Hold each shot.',
+      'titleRule': 'product is the theme.',
+      'detailHint': 'Theme',
+      'titleTop': 0.15,
+      'brandSize': 54,
+      'productSize': 96,
+      'detailSize': 48,
+      'captionSize': 96,
+      'captionHeight': 0.6,
+      'captionWidth': 0.7,
+      'guide': 'Calm.',
+    };
+
+    test('Start suggests once, then plans in that style', () async {
+      c.setRequest('Soap demo');
+      await c.start();
+      expect(asked(), ['/api/suggest', '/api/plan']);
+      expect(body('/api/suggest')['request'], 'Soap demo');
+      expect(body('/api/plan')['style'], 'swelas');
+      expect(body('/api/plan')['request'], 'Soap demo');
+      expect(now().styleReason, 'One jar.');
+      calls.clear();
+      await c.start();
+      expect(asked(), ['/api/plan']);
+      c.setRequest('Gift video');
+      calls.clear();
+      await c.start();
+      expect(asked(), ['/api/suggest', '/api/plan']);
+    });
+
+    test('a style chosen by hand is never replaced by Start', () async {
+      c.chooseStyle(defaultStyle);
+      c.setRequest('Soap demo');
+      await c.start();
+      expect(asked(), ['/api/plan']);
+      expect(now().style, defaultStyle);
+      await c.suggestStyle();
+      expect(now().style.id, 'swelas', reason: 'asked for it');
+    });
+
+    test('works without a script and leaves the timeline alone', () async {
+      c.setScript('');
+      await c.suggestStyle();
+      expect(now().style.id, 'swelas');
+      expect(now().busy, isNull);
+      expect(asked(), ['/api/suggest']);
+    });
+
+    test('a failed suggestion stops Start and says why', () async {
+      failure = 'boom';
+      await c.start();
+      expect(asked(), ['/api/suggest']);
+      expect(now().error, 'boom');
+      expect(now().busy, isNull);
+      expect(now().styleReason, isNull);
+    });
+
+    test('examples are sent apart from the clips, up to the limit', () async {
+      await c.addExamples([
+        for (var i = 0; i < maxExamples + 1; i++) () async => clip(3),
+      ]);
+      expect(now().examples, hasLength(maxExamples));
+      expect(now().error, contains('$maxExamples'));
+      expect(now().edit.clips, hasLength(2));
+      c.removeExample(0);
+      await c.suggestStyle();
+      expect(body('/api/suggest')['examples'], hasLength(maxExamples - 1));
+      expect(body('/api/suggest')['clips'], hasLength(2));
+    });
+
+    test('a drafted style waits for a review, then is used', () async {
+      suggestion = {'style': 'new', 'reason': 'Slow.', 'draft': draft};
+      await c.addExamples([() async => clip(3)]);
+      await c.start();
+      expect(asked(), ['/api/suggest']);
+      expect(now().draft, draft);
+      expect(missing(), 'Review the new style');
+      expect(now().status(container.read(aiProvider)), ProjectStatus.review);
+      expect(await c.saveStyle({...draft, 'id': 'my-desk'}), isNull);
+      expect(now().draft, isNull);
+      expect(now().style.id, 'my-desk');
+      expect(
+        [for (final s in container.read(stylesProvider)) s.id],
+        [for (final s in videoStyles) s.id, 'my-desk'],
+      );
+      calls.clear();
+      await c.start();
+      expect(asked(), ['/api/plan']);
+    });
+
+    test('a style that cannot be saved stays for another try', () async {
+      suggestion = {'style': 'new', 'reason': 'Slow.', 'draft': draft};
+      await c.suggestStyle(learn: true);
+      expect(body('/api/suggest')['learn'], isTrue);
+      failure = 'There is already a style called desk-tour.';
+      expect(await c.saveStyle(draft), contains('already'));
+      expect(now().draft, draft);
+      c.discardStyle();
+      failure = null;
+      expect(missing(), isNull);
+      calls.clear();
+      await c.start();
+      expect(asked(), ['/api/plan'], reason: 'would draft it again');
+    });
+  });
+
+  group('color exchange', () {
+    List<(String, double, double)> labels() => [
+      for (final l in now().edit.cuesFor(now().style))
+        (l.words.map((w) => w.text).join(' '), l.start, l.end),
+    ];
+
+    setUp(() {
+      c.chooseStyle(styleById('color-exchange')!);
+      c.setScript('Something yellow\nSomething blue');
+      plan['spoken_lines'] = ['Something yellow', 'Something blue'];
+      plan['shots'] = [
+        {'line': 1, 'clip': 1, 'start': 0, 'end': 5},
+        {'line': 2, 'clip': 2, 'start': 1, 'end': 4},
+      ];
+    });
+
+    for (final speech in [true, false]) {
+      test('labels follow the shots, clip noise: $speech', () async {
+        c.removeClip(1);
+        c.removeClip(0);
+        await c.addMedia([
+          () async => clip(10, speech: speech),
+          () async => clip(5, speech: speech),
+        ], asVoice: false);
+        await c.start();
+        expect(labels(), [
+          ('Something yellow', 0, 5),
+          ('Something blue', 5, 8),
+        ]);
+        expect(now().notes, isEmpty);
+      });
+    }
+
+    test('labels stay with their shots through every change', () async {
+      await c.start();
+      c.splitAt(2);
+      expect(labels().first, ('Something yellow', 0, 5));
+      c.beginEdit();
+      c.trim(0, -1, left: false);
+      expect(labels().first, ('Something yellow', 0, 4));
+      c.removeClip(0);
+      expect(labels(), [('Something blue', 0, 3)]);
+    });
+
+    test('other styles still time captions to the sound', () async {
+      await c.start();
+      expect(now().edit.cuesFor(styleById('swelas')!), same(now().edit.cues));
+    });
   });
 }

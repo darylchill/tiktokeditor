@@ -10,6 +10,7 @@ import 'package:tiktokeditor/features/project/models/media_item.dart';
 import 'package:tiktokeditor/features/project/models/title_text.dart';
 import 'package:tiktokeditor/features/project/notifier.dart';
 import 'package:tiktokeditor/features/project/state.dart';
+import 'package:tiktokeditor/features/styles/notifier.dart';
 import 'package:tiktokeditor/services/api.dart';
 import 'package:tiktokeditor/services/media_picker.dart';
 import 'package:tiktokeditor/services/player.dart';
@@ -57,6 +58,10 @@ void main() {
         if ('${(body as Map)['text']}'.contains('cure'))
           {'level': 'BLOCK', 'found': 'cure', 'why': 'w'},
       ];
+    }
+    if (path == '/api/styles') return [];
+    if (path == '/api/suggest') {
+      return {'style': 'swelas', 'reason': 'r', 'draft': null};
     }
     final script = '${(body as Map)['script']}';
     planned.add(script);
@@ -119,6 +124,22 @@ void main() {
     expect(at(1).edit.segments, isEmpty);
     expect(container.read(aiProvider).optionId, 'codex');
     expect(shown().name, 'Project 2: two');
+  });
+
+  test('a suggested style is not passed on, a chosen one is', () async {
+    await fill(1, 'one');
+    await edit(1).start();
+    expect(shown().style.id, 'swelas');
+    w.add();
+    expect(shown().styleSource, StyleSource.none);
+    edit(2).chooseStyle(styleById('lucky7bodega')!);
+    w.add();
+    expect(shown().style.id, 'lucky7bodega');
+    expect(shown().styleSource, StyleSource.chosen);
+  });
+
+  test('styles learned earlier are loaded with the AIs', () {
+    expect(container.read(stylesProvider), videoStyles);
   });
 
   /// 20261224 - Fills one project per script, starting with the open one.
@@ -280,11 +301,12 @@ void main() {
     expect(shown().hasWork, isFalse);
   });
 
-  test('a project replacing the last one starts with the first skill', () {
+  test('a project replacing the last one starts afresh', () {
     edit(1).chooseStyle(styleById('product-video')!);
     w.close(1);
     expect(shown().number, 2);
-    expect(shown().style, videoStyles.first);
+    expect(shown().style, defaultStyle);
+    expect(shown().styleSource, StyleSource.none);
   });
 
   test('a closed project is let go', () async {

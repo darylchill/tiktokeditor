@@ -29,7 +29,12 @@ extension type AudioItem._(JSObject _) implements JSObject {
 
 /// 20261224 - One piece of a source clip to export.
 extension type Shot._(JSObject _) implements JSObject {
-  external factory Shot({web.File file, double start, double end});
+  external factory Shot({
+    web.File file,
+    double start,
+    double end,
+    double speed,
+  });
 }
 
 /// 20261224 - Everything media.js needs to build an MP4.
@@ -51,6 +56,12 @@ extension type EditorMedia(JSObject _) implements JSObject {
     web.AudioBuffer audio,
     JSArray<JSNumber> starts,
     JSArray<JSNumber> ends,
+  );
+  external web.AudioBuffer speedAudio(
+    web.AudioBuffer audio,
+    double start,
+    double end,
+    double speed,
   );
   external JSArray<web.AudioBufferSourceNode> scheduleAudio(
     web.BaseAudioContext context,
@@ -90,6 +101,9 @@ class MediaHandle {
 /// 20261224 - Reads back the handle that the browser's picker put in [item].
 MediaHandle handleOf(MediaItem item) => item.handle as MediaHandle;
 
+/// 20261225 - Sound already sped up, dropped once its shot changes or is gone.
+final _fastSound = Expando<web.AudioBuffer>();
+
 /// 20261224 - The sound of an edit: the voiceover, or each shot's own sound.
 /// Preview and export both use this, so they always sound the same.
 List<AudioItem> audioItems(Edit edit) {
@@ -108,7 +122,15 @@ List<AudioItem> audioItems(Edit edit) {
   var at = 0.0;
   for (final s in edit.segments) {
     final audio = handleOf(edit.clips[s.media]).audio;
-    if (audio != null) {
+    if (audio != null && s.speed != 1) {
+      final fast = _fastSound[s] ??= editorMedia.speedAudio(
+        audio,
+        s.start,
+        s.end,
+        s.speed,
+      );
+      items.add(AudioItem(audio: fast, at: at, offset: 0, length: s.length));
+    } else if (audio != null) {
       items.add(
         AudioItem(audio: audio, at: at, offset: s.start, length: s.length),
       );

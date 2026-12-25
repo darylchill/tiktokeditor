@@ -33,12 +33,13 @@ class BrowserVideoExporter implements VideoExporter {
                     file: handleOf(edit.clips[s.media]).file,
                     start: s.start,
                     end: s.end,
+                    speed: s.speed,
                   ),
               ].toJS,
               audio: audioItems(edit).toJS,
               duration: edit.duration,
               overlay: ((web.CanvasRenderingContext2D g, double t) {
-                drawText(g, t, style, edit.title, edit.cues);
+                drawText(g, t, style, edit.title, edit.cuesFor(style));
               }).toJS,
               progress: ((double value) => onProgress(value)).toJS,
             ),

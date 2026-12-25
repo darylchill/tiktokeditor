@@ -1,20 +1,29 @@
 import '../../config/video_styles.dart';
 import '../ai/state.dart';
 import 'models/edit.dart';
+import 'models/media_item.dart';
 import 'models/rule_hit.dart';
 import 'models/segment.dart';
 
 /// 20261224 - Where a project stands, as shown on its tab.
 enum ProjectStatus { empty, ready, working, failed, review, edited, saved }
 
-/// 20261224 - One project: its edit, script, skill, and what is happening to it.
+/// 20261225 - Who picked the style. Start asks the AI only when it is [none].
+enum StyleSource { none, suggested, chosen }
+
+/// 20261224 - One project: its edit, script, style, and what is happening to it.
 class ProjectState {
   /// 20261224 - Creates a project; only its tab [number] is required.
   ProjectState({
     required this.number,
     Edit? edit,
     this.script = '',
+    this.request = '',
+    this.examples = const [],
     VideoStyle? style,
+    this.styleSource = StyleSource.none,
+    this.styleReason,
+    this.draft,
     this.cutStyle,
     this.selected,
     this.undoSteps = const [],
@@ -25,14 +34,27 @@ class ProjectState {
     this.saved,
     this.error,
   }) : edit = edit ?? Edit(),
-       style = style ?? videoStyles.first;
+       style = style ?? defaultStyle;
 
   final int number;
   final Edit edit;
   final String script;
 
-  /// The skill in use: how the AI edits, how text looks, which rules apply.
+  /// What the person wants, in their own words. May be empty.
+  final String request;
+
+  /// Videos whose editing should be copied. They are never in the video.
+  final List<MediaItem> examples;
+
+  /// The style in use: how the AI edits, how text looks, which rules apply.
   final VideoStyle style;
+  final StyleSource styleSource;
+
+  /// Why the AI suggested the style, or null when it didn't.
+  final String? styleReason;
+
+  /// A new style the AI wrote, waiting for a review.
+  final Map<String, dynamic>? draft;
 
   /// The skill the current shots were cut with, or null before any Start.
   final VideoStyle? cutStyle;
@@ -73,7 +95,11 @@ class ProjectState {
   }
 
   /// 20261224 - True when closing the project would lose something.
-  bool get hasWork => edit.clips.isNotEmpty || script.trim() != '';
+  bool get hasWork =>
+      edit.clips.isNotEmpty ||
+      examples.isNotEmpty ||
+      script.trim() != '' ||
+      request.trim() != '';
 
   /// 20261224 - True when there is a shot change to take back.
   bool get canUndo => undoSteps.isNotEmpty;
@@ -93,17 +119,21 @@ class ProjectState {
       !needsRecut &&
       !blocked;
 
+  /// 20261225 - True when the AI has something to suggest a style from.
+  bool canSuggest(AiState ai) => busy == null && ai.missing == null && hasWork;
+
   /// Why Start is unavailable, or null when everything is ready.
   String? missing(AiState ai) {
     if (busy != null) return busy;
     if (ai.missing case final reason?) return reason;
     if (edit.clips.isEmpty) return 'Add your clips';
     if (script.trim().isEmpty) return 'Add your script';
+    if (draft != null) return 'Review the new style';
     return null;
   }
 
   /// Finished edits are left alone, so the queue never undoes hand changes.
-  /// Choosing another skill afterwards asks for a new cut.
+  /// Another style afterwards asks for a new cut.
   bool canEdit(AiState ai) =>
       missing(ai) == null && (edit.segments.isEmpty || needsRecut);
 
@@ -111,6 +141,7 @@ class ProjectState {
   ProjectStatus status(AiState ai) {
     if (busy != null) return ProjectStatus.working;
     if (error != null) return ProjectStatus.failed;
+    if (draft != null) return ProjectStatus.review;
     if (saved != null) return ProjectStatus.saved;
     if (edit.segments.isNotEmpty) {
       return blocked || needsRecut
@@ -125,7 +156,12 @@ class ProjectState {
   ProjectState copyWith({
     Edit? edit,
     String? script,
+    String? request,
+    List<MediaItem>? examples,
     VideoStyle? style,
+    StyleSource? styleSource,
+    String? Function()? styleReason,
+    Map<String, dynamic>? Function()? draft,
     VideoStyle? cutStyle,
     int? Function()? selected,
     List<List<Segment>>? undoSteps,
@@ -139,7 +175,12 @@ class ProjectState {
     number: number,
     edit: edit ?? this.edit,
     script: script ?? this.script,
+    request: request ?? this.request,
+    examples: examples ?? this.examples,
     style: style ?? this.style,
+    styleSource: styleSource ?? this.styleSource,
+    styleReason: styleReason == null ? this.styleReason : styleReason(),
+    draft: draft == null ? this.draft : draft(),
     cutStyle: cutStyle ?? this.cutStyle,
     selected: selected == null ? this.selected : selected(),
     undoSteps: undoSteps ?? this.undoSteps,

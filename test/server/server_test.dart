@@ -166,8 +166,11 @@ void main() {
       clips: [ClipInfo('a\nb.mp4', 4, '')],
       voiceSeconds: 12,
     );
-    final [swelas, lucky, product] = videoStyles;
-    final prompt = buildPrompt(request(swelas), await server.loadSkill(swelas));
+    final [swelas, lucky, product, color] = videoStyles;
+    final prompt = buildPrompt(
+      request(swelas),
+      await server.styles.skillText(swelas),
+    );
     expect(prompt, contains('MY SCRIPT'));
     expect(prompt, contains('12.0 seconds'));
     expect(prompt, contains('a b.mp4'));
@@ -175,17 +178,49 @@ void main() {
     expect(prompt, contains('2 to 4 seconds each'));
     expect(prompt, isNot(contains('LUCKY 7 BODEGA')));
 
-    final other = buildPrompt(request(lucky), await server.loadSkill(lucky));
+    final other = buildPrompt(
+      request(lucky),
+      await server.styles.skillText(lucky),
+    );
     expect(other, contains('# LUCKY 7 BODEGA video style'));
     expect(other, contains('one continuous take'));
     expect(other, isNot(contains('2 to 4 seconds each')));
 
     final merged = buildPrompt(
       request(product),
-      await server.loadSkill(product),
+      await server.styles.skillText(product),
     );
     expect(merged, contains('# Product video style'));
     expect(merged, contains('Let the script and the footage set the pace'));
+    expect(merged, contains('only the words spoken'));
+
+    final rounds = buildPrompt(
+      request(color),
+      await server.styles.skillText(color),
+    );
+    expect(rounds, contains('# Color exchange gift style'));
+    expect(rounds, contains('one label per color round'));
+    expect(rounds, isNot(contains('only the words spoken')));
+  });
+
+  test('color rounds are not cut to reading speed when there is no voice', () {
+    String prompt(String id) => buildPrompt(
+      PlanRequest(
+        style: styleById(id)!,
+        provider: 'claude',
+        model: '',
+        apiKey: '',
+        script: 'Something yellow',
+        clips: [ClipInfo('a.mp4', 40, '')],
+        voiceSeconds: null,
+      ),
+      '',
+    );
+    expect(prompt('swelas'), contains('1 second for every 2 spoken words'));
+    expect(
+      prompt('color-exchange'),
+      isNot(contains('1 second for every 2 spoken words')),
+    );
   });
 
   test('checks text with the chosen skill and refuses unknown ones', () async {

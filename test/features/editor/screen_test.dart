@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tiktokeditor/app.dart';
 import 'package:tiktokeditor/config/video_styles.dart';
 import 'package:tiktokeditor/features/editor/notifier.dart';
+import 'package:tiktokeditor/features/editor/widgets/script_panel.dart';
 import 'package:tiktokeditor/features/editor/widgets/timeline_blocks.dart';
 import 'package:tiktokeditor/features/project/models/media_item.dart';
 import 'package:tiktokeditor/features/project/notifier.dart';
@@ -21,10 +22,24 @@ final _pixel = base64Decode(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
 );
 
+final _script = find.descendant(
+  of: find.byType(ScriptPanel),
+  matching: find.byType(TextField),
+);
+
 void main() {
   late ProviderContainer container;
   late FakePicker picker;
   late FakeExporter exporter;
+
+  late Map<String, dynamic> suggestion;
+  setUp(
+    () => suggestion = {
+      'style': 'color-exchange',
+      'reason': 'Each round shows one gift color.',
+      'draft': null,
+    },
+  );
 
   Future<dynamic> api(String path, [Object? body]) async => switch (path) {
     '/api/providers' => [
@@ -34,6 +49,8 @@ void main() {
       if ('${(body as Map)['text']}'.contains('cure'))
         {'level': 'BLOCK', 'found': 'cure', 'why': 'medical claim'},
     ],
+    '/api/styles' => body ?? [],
+    '/api/suggest' => suggestion,
     _ => {
       'title': {'brand': 'Swelas', 'product': 'Soap', 'ingredients': ''},
       'shots': [
@@ -83,7 +100,7 @@ void main() {
       ),
     ]);
     await tester.pump();
-    await tester.enterText(find.byType(TextField).first, script);
+    await tester.enterText(_script, script);
     await tester.pump(const Duration(seconds: 1));
   }
 
@@ -99,6 +116,70 @@ void main() {
     await tester.tap(find.text('Export'));
     await tester.pumpAndSettle();
     expect(find.text('Saved to x.mp4'), findsOneWidget);
+  });
+
+  testWidgets('a prompt gets a suggested style, which can be changed', (
+    tester,
+  ) async {
+    await open(tester);
+    await tester.enterText(
+      find.byKey(const ValueKey('request')),
+      'Color exchange with my family',
+    );
+    await tester.pump();
+    await tester.tap(find.text('Suggest style'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Suggested: color-exchange'), findsOneWidget);
+    expect(find.textContaining('Each round shows one'), findsOneWidget);
+    await tester.tap(find.text('Change'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('lucky7bodega').last);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Style: lucky7bodega'), findsOneWidget);
+  });
+
+  testWidgets('a new style is reviewed, named and saved', (tester) async {
+    suggestion = {
+      'style': 'new',
+      'reason': 'The examples hold one shot.',
+      'draft': {
+        'id': 'desk-tour',
+        'summary': 'Quiet desk videos',
+        'planning': 'Hold each shot.',
+        'titleRule': 'product is the theme.',
+        'detailHint': 'Theme',
+        'titleTop': 0.15,
+        'brandSize': 54,
+        'productSize': 96,
+        'detailSize': 48,
+        'captionSize': 96,
+        'captionHeight': 0.6,
+        'captionWidth': 0.7,
+        'guide': 'Calm.',
+      },
+    };
+    await open(tester);
+    await tester.tap(find.text('Add example videos'));
+    picker.pick([
+      () async => MediaItem(
+        name: 'like.mp4',
+        duration: 10,
+        loudness: const [],
+        handle: Object(),
+        thumbs: [_pixel],
+      ),
+    ]);
+    await tester.pumpAndSettle();
+    expect(find.text('like.mp4'), findsOneWidget);
+    await tester.tap(find.text('Suggest style'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Review'));
+    await tester.pumpAndSettle();
+    expect(find.text('Hold each shot.'), findsOneWidget);
+    await tester.enterText(find.byKey(const ValueKey('id')), 'my-desk');
+    await tester.tap(find.text('Save style'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Style: my-desk'), findsOneWidget);
   });
 
   testWidgets('a blocked claim warns before a single export', (tester) async {
@@ -275,6 +356,29 @@ void main() {
       await tester.pumpAndSettle();
     }
     expect(lengths(), before);
+  });
+
+  testWidgets('the chosen shot can be made faster', (tester) async {
+    await open(tester);
+    await fill(tester, 'Soap to po');
+    await tester.tap(find.text('Start'));
+    await tester.pumpAndSettle();
+    final before = container.read(projectProvider(1)).edit.segments.first;
+    await tester.tap(find.byType(ShotBlock).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Shot speed'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('2x'));
+    await tester.pumpAndSettle();
+    final after = container.read(projectProvider(1)).edit.segments.first;
+    expect(after.length, closeTo(before.length / 2, 1e-9));
+    expect(
+      find.descendant(
+        of: find.byType(ShotBlock).first,
+        matching: find.text('2x'),
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('an error can be dismissed', (tester) async {

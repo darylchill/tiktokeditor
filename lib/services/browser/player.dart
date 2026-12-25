@@ -31,6 +31,9 @@ class _Slot {
       video.src = nextUrl;
     }
     shot = next;
+    // Loading a file resets the speed to the default one.
+    video.defaultPlaybackRate = next.speed;
+    video.playbackRate = next.speed;
     video.pause();
     video.currentTime = at;
   }
@@ -68,7 +71,7 @@ class BrowserPlayer implements Player {
 
   int? _project;
   Edit _edit = Edit();
-  VideoStyle _style = videoStyles.first;
+  VideoStyle _style = defaultStyle;
   final _canvas = web.HTMLCanvasElement();
   late final web.CanvasRenderingContext2D _g =
       _canvas.getContext('2d') as web.CanvasRenderingContext2D;
@@ -180,7 +183,7 @@ class BrowserPlayer implements Player {
     final time = position.value;
     final (index, begins) = shotAt(segments, time);
     final shot = segments[index];
-    final target = min(shot.start + time - begins, shot.end - 0.02);
+    final target = min(shot.sourceAt(time - begins), shot.end - 0.02);
     final holding = time >= begins + shot.length;
 
     var active = _slots.where((s) => identical(s.shot, shot)).firstOrNull;
@@ -234,7 +237,7 @@ class BrowserPlayer implements Player {
         w,
         h,
       );
-      drawText(_g, time, _style, _edit.title, _edit.cues);
+      drawText(_g, time, _style, _edit.title, _edit.cuesFor(_style));
     }
     if (playing.value || !active.ready) _askFrame();
   }

@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import '../../../config/video_styles.dart';
 import '../timing/captions.dart';
 import '../timing/shots.dart';
 import '../timing/sound.dart';
@@ -51,7 +52,15 @@ class Edit {
     return ranges.isEmpty && duration > 0 ? [(0.0, duration)] : ranges;
   }();
 
+  /// Captions timed to the sound.
   late final List<CaptionCue> cues = buildCaptions(lines, voiced);
+
+  late final List<CaptionCue> _labels = shotLabels(lines, segments);
+
+  /// 20261225 - The captions as [style] shows them: timed to the sound, or one
+  /// label over all the shots of its line.
+  List<CaptionCue> cuesFor(VideoStyle style) =>
+      style.colorLabels ? _labels : cues;
 
   /// 20261224 - Whether any clip has talking in it, not just room noise.
   bool get clipsHaveSpeech =>

@@ -6,6 +6,7 @@ import '../../project/notifier.dart';
 import '../../project/state.dart';
 import 'panel.dart';
 import 'rule_checks.dart';
+import 'synced_field.dart';
 
 /// 20261224 - The script and on-screen text, with the rule check below.
 class ScriptPanel extends ConsumerWidget {
@@ -31,7 +32,7 @@ class ScriptPanel extends ConsumerWidget {
             children: [
               Padding(
                 padding: const EdgeInsets.all(12),
-                child: _SyncedField(
+                child: SyncedField(
                   value: project.script,
                   hint:
                       'Paste your script here. Notes and timings are fine; '
@@ -67,7 +68,7 @@ class _TextTab extends ConsumerWidget {
       padding: const EdgeInsets.all(12),
       children: [
         const Heading('Opening title'),
-        _SyncedField(
+        SyncedField(
           value: t.brand,
           hint: 'Brand',
           onChanged: (v) => actions.setTitle(
@@ -75,7 +76,7 @@ class _TextTab extends ConsumerWidget {
           ),
         ),
         const SizedBox(height: 6),
-        _SyncedField(
+        SyncedField(
           value: t.product,
           hint: 'Product',
           onChanged: (v) => actions.setTitle(
@@ -83,7 +84,7 @@ class _TextTab extends ConsumerWidget {
           ),
         ),
         const SizedBox(height: 6),
-        _SyncedField(
+        SyncedField(
           value: t.ingredients,
           hint: project.style.detailHint,
           onChanged: (v) => actions.setTitle(
@@ -92,7 +93,7 @@ class _TextTab extends ConsumerWidget {
         ),
         const SizedBox(height: 14),
         const Heading('Captions'),
-        _SyncedField(
+        SyncedField(
           value: project.edit.lines.join('\n'),
           hint: 'The spoken words, one sentence per line',
           onChanged: actions.setLines,
@@ -101,57 +102,4 @@ class _TextTab extends ConsumerWidget {
       ],
     );
   }
-}
-
-/// A text field that follows [value] when it changes from outside, and is
-/// left alone while the person is typing in it.
-class _SyncedField extends StatefulWidget {
-  const _SyncedField({
-    required this.value,
-    required this.hint,
-    required this.onChanged,
-    this.expands = false,
-    this.lines = 1,
-  });
-
-  final String value;
-  final String hint;
-  final ValueChanged<String> onChanged;
-  final bool expands;
-  final int lines;
-
-  @override
-  State<_SyncedField> createState() => _SyncedFieldState();
-}
-
-class _SyncedFieldState extends State<_SyncedField> {
-  late final _text = TextEditingController(text: widget.value);
-  final _focus = FocusNode();
-
-  @override
-  void didUpdateWidget(_SyncedField old) {
-    super.didUpdateWidget(old);
-    if (old.value != widget.value && !_focus.hasFocus) {
-      _text.text = widget.value;
-    }
-  }
-
-  @override
-  void dispose() {
-    _text.dispose();
-    _focus.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => TextField(
-    controller: _text,
-    focusNode: _focus,
-    onChanged: widget.onChanged,
-    expands: widget.expands,
-    maxLines: widget.expands ? null : widget.lines,
-    textAlignVertical: TextAlignVertical.top,
-    style: const TextStyle(fontSize: 14, height: 1.4),
-    decoration: InputDecoration(hintText: widget.hint, hintMaxLines: 4),
-  );
 }

@@ -7,6 +7,8 @@ import 'dart:typed_data';
 
 import 'ai.dart';
 import '../config/video_styles.dart';
+import 'style_store.dart';
+import 'suggest.dart';
 
 const _maxBody = 40 * 1024 * 1024;
 const _maxVideo = 2 * 1024 * 1024 * 1024;
@@ -14,14 +16,13 @@ const _maxVideo = 2 * 1024 * 1024 * 1024;
 class EditorServer {
   EditorServer({
     required this.webRoot,
-    required this.skillsRoot,
+    required Directory skillsRoot,
     required this.exportsRoot,
-  });
+  }) : styles = StyleStore(skillsRoot);
 
   final Directory webRoot;
 
-  /// The folder that holds every style skill.
-  final Directory skillsRoot;
+  final StyleStore styles;
 
   /// Finished videos go here, in one folder per skill.
   final Directory exportsRoot;
@@ -59,20 +60,37 @@ class EditorServer {
         case ('GET', '/api/providers'):
           await _json(request, 200, await listProviders());
         case ('POST', '/api/plan'):
-          final body = PlanRequest.fromJson(await _body(request));
+          final body = await _body(request);
+          final style = await _style(body['style']);
           await _json(
             request,
             200,
-            await requestPlan(body, await loadSkill(body.style)),
+            await requestPlan(
+              PlanRequest.fromJson(body, style),
+              await styles.skillText(style),
+            ),
           );
+        case ('GET', '/api/styles'):
+          await _json(request, 200, [
+            for (final s in await styles.all())
+              if (!videoStyles.contains(s)) s.toJson(),
+          ]);
+        case ('POST', '/api/styles'):
+          final saved = await styles.save(await _body(request));
+          await _json(request, 200, saved.toJson());
+        case ('POST', '/api/suggest'):
+          final asked = SuggestRequest.fromJson(
+            await _body(request),
+            await styles.all(),
+          );
+          await _json(request, 200, await asked.send());
         case ('POST', '/api/check'):
           final body = await _body(request);
-          final style = styleById(body['style']);
-          if (style == null) throw AiException('Choose a skill first.');
+          final style = await _style(body['style']);
           await _json(
             request,
             200,
-            await checkClaims(style, '${body['text'] ?? ''}'),
+            await styles.checkClaims(style, '${body['text'] ?? ''}'),
           );
         case ('POST', '/api/export'):
           await _json(request, 200, {'saved': await _saveVideo(request)});
@@ -96,6 +114,10 @@ class EditorServer {
       }
     }
   }
+
+  /// 20261225 - Looks a style up by name, so the browser never sends a path.
+  Future<VideoStyle> _style(Object? id) async =>
+      await styles.byId(id) ?? (throw AiException('Choose a style first.'));
 
   Future<Map<String, dynamic>> _body(HttpRequest request) async {
     final bytes = BytesBuilder(copy: false);
@@ -148,8 +170,7 @@ class EditorServer {
   /// home folder as ~. Never replaces an earlier video.
   Future<String> _saveVideo(HttpRequest request) async {
     final query = request.uri.queryParameters;
-    final style = styleById(query['style']);
-    if (style == null) throw AiException('Choose a skill first.');
+    final style = await _style(query['style']);
     final name = query['name'] ?? '';
     if (!RegExp(r'^[a-z0-9][a-z0-9-]{0,99}$').hasMatch(name)) {
       throw AiException('That file name cannot be used.');
@@ -194,58 +215,5 @@ class EditorServer {
       }
       rethrow;
     }
-  }
-
-  String _folder(VideoStyle style) => '${skillsRoot.path}/${style.skillFolder}';
-
-  Future<String> loadSkill(VideoStyle style) async {
-    const files = [
-      'SKILL.md',
-      'references/style-guide.md',
-      'references/content-rules.md',
-    ];
-    try {
-      return (await Future.wait([
-        for (final f in files) File('${_folder(style)}/$f').readAsString(),
-      ])).join('\n\n');
-    } on FileSystemException {
-      throw AiException(
-        'The ${style.id} skill was not found in ${_folder(style)}.',
-      );
-    }
-  }
-
-  /// Runs the skill's own checker, so the app and the skill never disagree.
-  Future<List<Map<String, String>>> checkClaims(
-    VideoStyle style,
-    String text,
-  ) async {
-    if (text.trim().isEmpty) return [];
-    final Process process;
-    try {
-      process = await Process.start('python3', [
-        '-I',
-        '-X',
-        'utf8',
-        '${_folder(style)}/scripts/check_claims.py',
-      ]);
-    } on ProcessException {
-      throw AiException('Python 3 is needed for the rule check.');
-    }
-    final output = process.stdout.transform(utf8.decoder).join();
-    final errors = process.stderr.transform(utf8.decoder).join();
-    process.stdin.add(utf8.encode(text));
-    await process.stdin.close();
-    // 0 = clean, 1 = something was blocked. Python also exits 1 on a crash.
-    final code = await process.exitCode;
-    if (code > 1 || (await errors).isNotEmpty) {
-      throw AiException('The rule check could not run.');
-    }
-    final pattern = RegExp(r'^(BLOCK|REVIEW) line \d+: "(.*)" - (.*)$');
-    return [
-      for (final line in const LineSplitter().convert(await output))
-        if (pattern.firstMatch(line) case final m?)
-          {'level': m[1]!, 'found': m[2]!, 'why': m[3]!},
-    ];
   }
 }

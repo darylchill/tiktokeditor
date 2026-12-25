@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import '../models/caption_cue.dart';
+import '../models/segment.dart';
 
 /// A comfortable length for reading [lines] on screen without a voice.
 double readingSeconds(List<String> lines) => max(
@@ -170,6 +171,31 @@ List<String> splitInTwo(String text) {
     (a, b) => (a.start - middle).abs() <= (b.start - middle).abs() ? a : b,
   );
   return [text.substring(0, best.start), text.substring(best.end)];
+}
+
+/// 20261225 - Shows each of [lines] whole, for as long as its shots play. A shot
+/// without a known line gets no label.
+List<CaptionCue> shotLabels(List<String> lines, List<Segment> segments) {
+  final labels = <CaptionCue>[];
+  var begins = 0.0;
+  var last = 0;
+  for (final s in segments) {
+    final ends = begins + s.length;
+    if (s.line >= 1 && s.line <= lines.length) {
+      final from = s.line == last ? labels.removeLast().start : begins;
+      labels.add(
+        CaptionCue([
+          for (final word in lines[s.line - 1].split(RegExp(r'\s+')))
+            if (word.isNotEmpty) TimedWord(word, from, ends),
+        ]),
+      );
+      last = s.line;
+    } else {
+      last = 0;
+    }
+    begins = ends;
+  }
+  return labels;
 }
 
 /// When each of [lines] starts, given the captions built from them.
