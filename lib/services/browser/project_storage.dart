@@ -32,28 +32,22 @@ extension type _Stored._(JSObject _) implements JSObject {
 
 /// 20261225 - Keeps projects in the browser's own database, on this computer.
 class BrowserProjectStorage implements ProjectStorage {
-  late final web.IDBDatabase _database;
+  /// Null once the browser has closed it.
+  web.IDBDatabase? _database;
+  late void Function() _onClosed;
 
   /// 20261225 - Opens the database, unless another window is using it: two
   /// windows would overwrite each other's projects.
   @override
-  Future<String?> open() async {
+  Future<String?> open({required void Function() onClosed}) async {
+    _onClosed = onClosed;
     try {
       if (!await _claim()) {
         throw 'tiktokeditor is already open in another window, which keeps '
             'the saved projects. Work in this window is not saved, so export '
             'it before you leave.';
       }
-      final request = web.window.indexedDB.open(_name, 1);
-      request.onupgradeneeded = ((web.Event _) {
-        (request.result as web.IDBDatabase)
-          ..createObjectStore(
-            _mediaStore,
-            web.IDBObjectStoreParameters(autoIncrement: true),
-          )
-          ..createObjectStore(_textStore);
-      }).toJS;
-      _database = await _answer(request) as web.IDBDatabase;
+      await _connect();
       final text = await _run(_textStore, (s) => s.get(_name.toJS));
       // Asks the browser not to clear the projects when the disk fills up.
       unawaited(_keepForGood());
@@ -64,6 +58,37 @@ class BrowserProjectStorage implements ProjectStorage {
       throw 'This browser cannot save your projects, so a reload loses them: '
           '${jsMessage(e)}';
     }
+  }
+
+  /// 20261230 - Opens the database, and makes it when it is not there.
+  Future<void> _connect() async {
+    final request = web.window.indexedDB.open(_name, 1);
+    request.onupgradeneeded = ((web.Event _) {
+      (request.result as web.IDBDatabase)
+        ..createObjectStore(
+          _mediaStore,
+          web.IDBObjectStoreParameters(autoIncrement: true),
+        )
+        ..createObjectStore(_textStore);
+    }).toJS;
+    final database = await _answer(request) as web.IDBDatabase;
+    database.onclose = ((web.Event _) => _closed(database)).toJS;
+    _database = database;
+  }
+
+  /// 20261230 - Lets go of a database the browser closed. Chrome does this when
+  /// it clears the app's data, such as on a full disk.
+  void _closed(web.IDBDatabase database) {
+    if (!identical(_database, database)) return;
+    _database = null;
+    _onClosed();
+  }
+
+  @override
+  Future<Set<int>> reopen() async {
+    if (_database == null) await _connect();
+    final keys = await _run(_mediaStore, (s) => s.getAllKeys());
+    return {for (final k in (keys! as JSArray<JSNumber>).toDart) k.toDartInt};
   }
 
   /// 20261225 - Holds a lock until the page closes. Answers false when another
@@ -157,10 +182,19 @@ class BrowserProjectStorage implements ProjectStorage {
     bool write = false,
   }) async {
     final done = Completer<void>();
-    final transaction = _database.transaction(
-      store.toJS,
-      write ? 'readwrite' : 'readonly',
-    );
+    final database = _database;
+    if (database == null) throw 'The browser closed the storage.';
+    final web.IDBTransaction transaction;
+    try {
+      transaction = database.transaction(
+        store.toJS,
+        write ? 'readwrite' : 'readonly',
+      );
+    } catch (e) {
+      // 20261230 - It is closing, and may not have said so yet.
+      _closed(database);
+      throw jsMessage(e);
+    }
     final web.IDBRequest request;
     transaction
       ..oncomplete = ((web.Event _) => done.complete()).toJS

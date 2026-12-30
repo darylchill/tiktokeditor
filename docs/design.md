@@ -39,6 +39,9 @@ fitted in Dart -> timeline -> canvas preview -> Mediabunny MP4.
 - One window owns the saved projects, through a browser lock. Two would overwrite each other's.
 - A file that does not fit is named, and the rest is still saved. A file that cannot be read later is removed with its
   shots, and named too.
+- The browser may close and clear its database at any time, mostly on a full disk. The app then opens it again and saves
+  everything still open. It does this once by itself and then waits for a change, so a full disk is not filled again and
+  again. Clips read back from the cleared database cannot be read any more, so they are named.
 - Videos stay in the browser. Still frames, the request and the script go to the chosen AI.
 - The AI sees up to 48 frames per clip and says which spoken line each shot illustrates. The app does
   the timing: lines are matched to the pauses in the voice all together, and cuts land where lines start.

@@ -62,6 +62,20 @@ class SavingNotifier extends Notifier<SavingState> {
 
   /// Files that did not fit. They are tried again once something is deleted.
   final _left = <MediaItem>{};
+
+  /// Files the browser could not store for another reason, such as a copy it
+  /// deleted. Each save tries them again.
+  final _unreadable = <MediaItem>{};
+
+  /// True once the browser has closed the storage by itself, until it is open
+  /// again.
+  bool _closed = false;
+
+  /// True when the storage was opened again since the last change.
+  bool _reopened = false;
+
+  /// True when files were gone once the storage was open again.
+  bool _cleared = false;
   String? _written;
   Set<int>? _kept;
 
@@ -72,8 +86,8 @@ class SavingNotifier extends Notifier<SavingState> {
   @override
   SavingState build() {
     ref.onDispose(() => _timer?.cancel());
-    ref.listen(_openProjects, (_, _) => _schedule());
-    ref.listen(editorProvider.select((e) => e.current), (_, _) => _schedule());
+    ref.listen(_openProjects, (_, _) => _change());
+    ref.listen(editorProvider.select((e) => e.current), (_, _) => _change());
     return const SavingState();
   }
 
@@ -85,7 +99,9 @@ class SavingNotifier extends Notifier<SavingState> {
           _changed ||
           _failed ||
           _saving ||
+          _closed ||
           _left.isNotEmpty ||
+          _unreadable.isNotEmpty ||
           ref.read(_openProjects).any((p) => p.busy != null));
 
   /// 20261225 - Hides the problem on screen.
@@ -99,7 +115,7 @@ class SavingNotifier extends Notifier<SavingState> {
     final storage = ref.read(projectStorageProvider);
     final lost = <String>[];
     try {
-      _written = await storage.open();
+      _written = await storage.open(onClosed: _onClosed);
       if (!ref.mounted) return;
     } catch (e) {
       // 20261225 - Saving stays off, so nothing stored is overwritten.
@@ -168,6 +184,25 @@ class SavingNotifier extends Notifier<SavingState> {
         .restore(projects, (saved['current'] as num?)?.toInt());
   }
 
+  /// 20261230 - Saves what the person changed.
+  void _change() {
+    _reopened = false;
+    _schedule();
+  }
+
+  /// 20261230 - Saves everything again after the browser closed the storage. If
+  /// that just happened, waits for the next change: a full disk would be filled
+  /// and cleared without end.
+  void _onClosed() {
+    _closed = true;
+    if (!_on) return;
+    if (!_reopened) return _schedule();
+    _told =
+        'The browser cleared the saved projects again, so they are not saved. '
+        'Free some disk space, then change anything to save them.';
+    state = SavingState(unsaved: _told);
+  }
+
   /// 20261225 - Saves soon. A long drag is still saved along the way.
   void _schedule() {
     if (!_on) return;
@@ -196,9 +231,20 @@ class SavingNotifier extends Notifier<SavingState> {
     if (!ref.mounted) return;
     _saving = false;
     if (_changed) _schedule();
-    if (problem != _told) {
+    // 20261230 - The next save opens the storage again, so nothing is lost yet.
+    if (_closed && _changed) return;
+    final cleared = _cleared && !_failed;
+    if (cleared) _cleared = false;
+    if (cleared || problem != _told) {
       _told = problem;
-      state = SavingState(lost: state.lost, unsaved: problem);
+      state = SavingState(
+        lost: cleared
+            ? 'The browser cleared the saved projects, most likely because the '
+                  'disk is almost full. What is still open is saved again. Free '
+                  'some disk space, or it can happen again.'
+            : state.lost,
+        unsaved: problem,
+      );
     }
   }
 
@@ -207,16 +253,29 @@ class SavingNotifier extends Notifier<SavingState> {
   /// Returns what the person should know, or null.
   Future<String?> _store() async {
     final storage = ref.read(projectStorageProvider);
+    if (_closed) {
+      final kept = await storage.reopen();
+      _closed = false;
+      _reopened = true;
+      final before = _ids.length;
+      _ids.removeWhere((_, id) => !kept.contains(id));
+      _cleared = _cleared || _ids.length < before;
+      _written = _kept = null;
+    }
     final projects = ref.read(_openProjects);
     final current = ref.read(editorProvider).current;
     final used = {for (final p in projects) ...mediaOf(p)};
     _left.retainAll(used);
+    _unreadable.clear();
     for (final item in used) {
       if (_ids.containsKey(item) || _left.contains(item)) continue;
       try {
         _ids[item] = await storage.addMedia(item);
       } on StorageFullException {
         _left.add(item);
+      } catch (_) {
+        if (_closed) rethrow;
+        _unreadable.add(item);
       }
     }
     final text = jsonEncode({
@@ -237,9 +296,16 @@ class SavingNotifier extends Notifier<SavingState> {
       }
     }
     _kept = ids;
-    if (_left.isEmpty) return null;
-    return "The browser's storage is full, so these files are not saved and a "
-        'reload would lose them: ${_left.map((m) => m.name).join(', ')}. '
-        'Close projects you have exported to make room.';
+    String names(Set<MediaItem> files) => files.map((m) => m.name).join(', ');
+    if (_left.isEmpty && _unreadable.isEmpty) return null;
+    return [
+      if (_left.isNotEmpty)
+        "The browser's storage is full, so these files are not saved and a "
+            'reload would lose them: ${names(_left)}. '
+            'Close projects you have exported to make room.',
+      if (_unreadable.isNotEmpty)
+        'The browser can no longer read these files, so they are not saved: '
+            '${names(_unreadable)}. Remove them and add them again.',
+    ].join('\n');
   }
 }

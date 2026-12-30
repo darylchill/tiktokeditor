@@ -356,6 +356,103 @@ void main() {
     expect(page.saving.wouldLoseWork, isTrue);
   });
 
+  _test('work cleared by the browser is saved again by itself', () async {
+    final page = await _Page.open(storage);
+    await page.add(1, ['a.mp4']);
+    page.edit(1).setScript('one');
+    await _saved();
+    storage.close(clear: true);
+    expect(page.saving.wouldLoseWork, isTrue);
+    await _saved();
+    expect(page.problem, contains('cleared'));
+    expect(page.saving.wouldLoseWork, isFalse);
+    page.edit(1).setScript('two');
+    await _saved();
+
+    final after = await _Page.open(storage);
+    expect(after.at(1).script, 'two');
+    expect(after.at(1).edit.clips.single.name, 'a.mp4');
+    expect(after.problem, isNull);
+  });
+
+  _test(
+    'a closed storage that kept its files does not store them again',
+    () async {
+      final page = await _Page.open(storage);
+      await page.add(1, ['a.mp4']);
+      await _saved();
+      storage.close(clear: false);
+      page.edit(1).setScript('two');
+      await _saved();
+      expect(storage.media.keys, [1]);
+      expect(storage.text, contains('two'));
+      expect(page.problem, isNull);
+    },
+  );
+
+  _test('storage closed during a save is saved after it', () async {
+    final page = await _Page.open(storage);
+    storage.hold = Completer();
+    await page.add(1, ['a.mp4']);
+    await _saved();
+    storage.close(clear: true);
+    storage.hold!.complete();
+    await _saved();
+    expect(storage.media.values.single.name, 'a.mp4');
+    expect(page.saving.wouldLoseWork, isFalse);
+  });
+
+  _test(
+    'storage that will not open again is tried at the next change',
+    () async {
+      final page = await _Page.open(storage);
+      page.edit(1).setScript('one');
+      await _saved();
+      storage
+        ..openFailure = 'No room.'
+        ..close(clear: true);
+      await _saved();
+      expect(page.problem, contains('No room.'));
+      expect(page.saving.wouldLoseWork, isTrue);
+      storage.openFailure = null;
+      page.edit(1).setScript('two');
+      await _saved();
+      expect(storage.text, contains('two'));
+      expect(page.problem, isNot(contains('No room.')));
+      expect(page.saving.wouldLoseWork, isFalse);
+    },
+  );
+
+  _test('storage cleared over and over is not filled over and over', () async {
+    final page = await _Page.open(storage);
+    page.edit(1).setScript('one');
+    await _saved();
+    storage.close(clear: true);
+    await _saved();
+    final writes = storage.textWrites;
+    storage.close(clear: true);
+    await _saved();
+    expect(storage.textWrites, writes);
+    expect(page.saving.wouldLoseWork, isTrue);
+    expect(page.problem, contains('not saved'));
+    page.edit(1).setScript('two');
+    await _saved();
+    expect(storage.text, contains('two'));
+  });
+
+  _test('an unreadable clip does not stop the script being saved', () async {
+    storage.unreadable.add('bad.mp4');
+    final page = await _Page.open(storage);
+    await page.add(1, ['bad.mp4', 'good.mp4']);
+    page.edit(1).setScript('kept');
+    await _saved();
+    expect(storage.text, contains('kept'));
+    expect(storage.media.values.single.name, 'good.mp4');
+    expect(page.problem, contains('bad.mp4'));
+    expect(page.problem, isNot(contains('storage is full')));
+    expect(page.saving.wouldLoseWork, isTrue);
+  });
+
   _test('says what it is doing until the projects are back', () async {
     final before = await _Page.open(storage);
     await before.add(1, ['a.mp4']);
