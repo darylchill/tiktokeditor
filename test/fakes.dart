@@ -94,14 +94,44 @@ class FakeStorage implements ProjectStorage {
   Object? writeFailure;
   Completer<void>? hold;
 
+  /// Names of files the browser can no longer read.
+  final unreadable = <String>{};
+  void Function()? _onClosed;
+  bool _isClosed = false;
+
+  /// 20261230 - Closes the storage the way a browser does, with or without
+  /// deleting what is in it.
+  void close({required bool clear}) {
+    _isClosed = true;
+    if (clear) {
+      text = null;
+      media.clear();
+      _lastId = 0;
+    }
+    _onClosed!();
+  }
+
+  void _checkOpen() {
+    if (_isClosed) throw 'The database connection is closing.';
+  }
+
   @override
-  Future<String?> open() async {
+  Future<String?> open({required void Function() onClosed}) async {
     if (openFailure != null) throw openFailure!;
+    _onClosed = onClosed;
     return text;
   }
 
   @override
+  Future<Set<int>> reopen() async {
+    if (openFailure != null) throw openFailure!;
+    _isClosed = false;
+    return media.keys.toSet();
+  }
+
+  @override
   Future<void> writeProjects(String value) async {
+    _checkOpen();
     if (writeFailure != null) throw writeFailure!;
     text = value;
     textWrites++;
@@ -110,6 +140,8 @@ class FakeStorage implements ProjectStorage {
   @override
   Future<int> addMedia(MediaItem item) async {
     await hold?.future;
+    _checkOpen();
+    if (unreadable.contains(item.name)) throw 'not readable';
     if (tooBig.contains(item.name)) throw StorageFullException();
     media[++_lastId] = item;
     return _lastId;
@@ -124,6 +156,7 @@ class FakeStorage implements ProjectStorage {
 
   @override
   Future<bool> keepOnlyMedia(Set<int> ids) async {
+    _checkOpen();
     final before = media.length;
     media.removeWhere((id, _) => !ids.contains(id));
     return media.length < before;

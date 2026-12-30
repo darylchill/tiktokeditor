@@ -48,6 +48,8 @@ edit. They are kept by this browser on this Mac:
 
 - Each project keeps a copy of its clips, so moving the originals does no harm. Close exported projects to free the
   space. If it runs out, the app names the files it could not save.
+- Keep some disk space free. On an almost full disk, Chrome may clear the saved projects. If the app is open, it saves
+  them again and names any clip you must add again; if it is closed, they are lost.
 - Use one window. A second one says that its work is not saved.
 - Clearing the browser's data for the app deletes them, and another browser or `PORT` does not show them.
 - An AI edit or export cut off by a reload has to be started again. The browser asks before that happens.

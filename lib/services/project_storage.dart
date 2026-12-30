@@ -18,7 +18,13 @@ class StorageFullException implements Exception {}
 abstract interface class ProjectStorage {
   /// 20261225 - Takes hold of the storage and returns the text last given to
   /// [writeProjects], or null the first time. Throws when another window has it.
-  Future<String?> open();
+  /// [onClosed] is called when the browser closes the storage by itself, which
+  /// it does before clearing it on a full disk. Nothing works until [reopen].
+  Future<String?> open({required void Function() onClosed});
+
+  /// 20261230 - Opens the storage again and returns the ids of the media that is
+  /// still in it.
+  Future<Set<int>> reopen();
 
   /// 20261225 - Replaces the saved text.
   Future<void> writeProjects(String text);
